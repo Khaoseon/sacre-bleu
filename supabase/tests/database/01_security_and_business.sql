@@ -18,7 +18,7 @@ insert into auth.users(id,email,email_confirmed_at,is_anonymous) values
 create temporary table fixture(key text primary key,value jsonb);
 grant all on fixture to authenticated,anon;
 
-select is((select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relname in ('reserves','reserve_members','products','product_stock','shopping_items','invitations','requests','scan_operations') and c.relrowsecurity),8::bigint,'RLS enabled on all application tables');
+select is((select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relname in ('reserves','reserve_members','products','product_stock','shopping_items','requests','scan_operations') and c.relrowsecurity),7::bigint,'RLS enabled on all application tables');
 select ok(not has_table_privilege('authenticated','public.product_stock','UPDATE'),'No direct stock update grant');
 select ok(not has_table_privilege('authenticated','public.reserve_members','INSERT'),'No self membership insert');
 select ok(not has_table_privilege('authenticated','private.requests','SELECT'),'Journal is private');
@@ -42,43 +42,27 @@ select is((select role from public.reserve_members where user_id=auth.uid()),'ow
 select is(public.create_reserve('10000000-0000-0000-0000-000000000001','Test reserve'),(select value from fixture where key='reserve'),'Reserve creation replay is idempotent');
 select throws_ok($$select public.create_reserve('10000000-0000-0000-0000-000000000001','Different')$$,'22023',null,'Same key with different parameters rejected');
 select throws_ok($$insert into public.reserve_members(reserve_id,user_id,role) select id,'00000000-0000-0000-0000-000000000003','owner' from public.reserves$$,'42501',null,'Cannot inject another owner');
-insert into fixture values ('invite',public.invite_member('10000000-0000-0000-0000-000000000002',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'member@example.test'));
-select is(public.invite_member('10000000-0000-0000-0000-000000000002',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'member@example.test')->'token','null'::jsonb,'Invitation retry never exposes a stored plaintext token');
-select throws_ok('select * from private.invitations','42501',null,'Owner cannot read invitation hashes');
 reset role;
-select ok(not exists(select 1 from private.requests where response::text like '%'||(select value->>'token' from fixture where key='invite')||'%' or parameters::text like '%'||(select value->>'token' from fixture where key='invite')||'%'),'Invitation secret never stored in request journal');
-select ok((select token_hash from private.invitations where id=(select (value->>'invitation_id')::uuid from fixture where key='invite')) = extensions.digest((select value->>'token' from fixture where key='invite'),'sha256'),'Only a cryptographic digest is stored');
+select ok(to_regclass('private.invitations') is null and to_regprocedure('public.invite_member(uuid,uuid,text)') is null,'Link invitations removed');
+select ok(not has_function_privilege('authenticated','private.add_member(uuid,text)','EXECUTE'),'Members are added by the project owner only');
 
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}';
 set local role authenticated;
 select is((select count(*) from public.reserves),0::bigint,'Outsider cannot see reserve');
 select is(public.get_reserve_snapshot((select (value->>'reserve_id')::uuid from fixture where key='reserve')),null::jsonb,'Outsider snapshot returns no data');
 select throws_ok($$select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'create_product','{"name":"Injected"}')$$,'42501',null,'Outsider mutation denied');
-select throws_ok($$select public.accept_invitation(gen_random_uuid(),(select (value->>'invitation_id')::uuid from fixture where key='invite'),(select value->>'token' from fixture where key='invite'))$$,'P0001',null,'Valid token cannot be used by wrong account');
 insert into fixture values ('other_reserve',public.create_reserve(gen_random_uuid(),'Other household'));
 reset role;
+select throws_ok($$select private.add_member((select (value->>'reserve_id')::uuid from fixture where key='reserve'),'unverified@example.test')$$,'P0002',null,'Unconfirmed account cannot be added');
+select lives_ok($$select private.add_member((select (value->>'reserve_id')::uuid from fixture where key='reserve'),' Member@Example.test ')$$,'Project owner adds the second member by email');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated","user_metadata":{"role":"owner"}}';
 set local role authenticated;
-select throws_ok($$select public.accept_invitation(gen_random_uuid(),(select (value->>'invitation_id')::uuid from fixture where key='invite'),'wrong')$$,'P0001',null,'Wrong invitation secret rejected');
-reset role;
-update private.invitations set expires_at=now()-interval '1 second' where id=(select (value->>'invitation_id')::uuid from fixture where key='invite');
-set local role authenticated;
-select throws_ok($$select public.accept_invitation(gen_random_uuid(),(select (value->>'invitation_id')::uuid from fixture where key='invite'),(select value->>'token' from fixture where key='invite'))$$,'P0001',null,'Expired invitation rejected');
-reset role;
-update private.invitations set expires_at=now()+interval '1 hour' where id=(select (value->>'invitation_id')::uuid from fixture where key='invite');
-set local role authenticated;
-insert into fixture values ('accepted',public.accept_invitation('10000000-0000-0000-0000-000000000003',(select (value->>'invitation_id')::uuid from fixture where key='invite'),(select value->>'token' from fixture where key='invite')));
 select is((select count(*) from public.reserve_members),2::bigint,'Second member joins same reserve');
 select is((select role from public.reserve_members where user_id=auth.uid()),'member','Untrusted metadata cannot grant owner role');
-select is(public.accept_invitation('10000000-0000-0000-0000-000000000003',(select (value->>'invitation_id')::uuid from fixture where key='invite'),(select value->>'token' from fixture where key='invite')),(select value from fixture where key='accepted'),'Same acceptance request replays without double membership');
-select throws_ok($$select public.accept_invitation(gen_random_uuid(),(select (value->>'invitation_id')::uuid from fixture where key='invite'),(select value->>'token' from fixture where key='invite'))$$,'P0001',null,'Used invitation rejected with new request');
-select throws_ok($$select public.invite_member(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'outsider@example.test')$$,'42501',null,'Ordinary member cannot invite or escalate');
 reset role;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
-set local role authenticated;
-select throws_ok($$select public.invite_member(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'outsider@example.test')$$,'23514',null,'Owner cannot invite a third member');
-reset role;
+select throws_ok($$select private.add_member((select (value->>'reserve_id')::uuid from fixture where key='reserve'),'outsider@example.test')$$,'23514',null,'No third member');
 select throws_ok($$insert into public.reserve_members values ((select (value->>'reserve_id')::uuid from fixture where key='reserve'),'00000000-0000-0000-0000-000000000003','member',now())$$,'23514',null,'Database trigger also enforces capacity');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
 
 insert into fixture values ('product',public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'create_product','{"id":"00000000-0000-0000-0000-000000000101","name":"Thon test","barcode":"1234567890128","minimum":2}'));

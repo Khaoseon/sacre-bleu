@@ -1,6 +1,5 @@
 // Domain port shared by the typed Supabase adapter and isolated tests.
 import type { Database, Tables } from './database.generated';
-import type { UserBackup } from '../model';
 export type UUID = string;
 export type RequestId = UUID; // Generate once per user intent; reuse for network retries.
 export type ReserveRow = Tables<'reserves'>;
@@ -42,7 +41,6 @@ export type ReserveCommand =
         hash: string | null;
       };
     }
-  | { action: 'restore'; payload: { backup: UserBackup; expected_revision: number } }
   | {
       action: 'create_product';
       payload: { id?: UUID; name: string; initial_quantity?: number } & Partial<
@@ -86,30 +84,16 @@ export interface MutationReceipt {
   cancelled?: boolean;
   deleted?: boolean;
 }
-export interface InvitationReceipt {
-  invitation_id: UUID;
-  reserve_id: UUID;
-  expires_at: string;
-  token: string | null; // Secret available only on first response; never log/cache this field.
-}
 export interface ReserveBackend {
   createReserve(
     requestId: RequestId,
     name: string,
-  ): Promise<{ reserve_id: UUID; revision: number }>;
-  inviteMember(requestId: RequestId, reserveId: UUID, email: string): Promise<InvitationReceipt>;
-  acceptInvitation(
-    requestId: RequestId,
-    invitationId: UUID,
-    token: string,
   ): Promise<{ reserve_id: UUID; revision: number }>;
   getSnapshot(reserveId: UUID): Promise<ReserveSnapshot | null>;
   execute(requestId: RequestId, reserveId: UUID, command: ReserveCommand): Promise<MutationReceipt>;
 }
 export const backendRpcNames = {
   createReserve: 'create_reserve',
-  inviteMember: 'invite_member',
-  acceptInvitation: 'accept_invitation',
   getSnapshot: 'get_reserve_snapshot',
   execute: 'mutate_reserve',
 } as const satisfies Record<keyof ReserveBackend, keyof Database['public']['Functions']>;

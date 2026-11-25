@@ -1,5 +1,18 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'Les images OFF restent en ligne. Les photos du foyer ne sont pas incluses dans le JSON.': {
+    fr: 'Les images OFF restent en ligne. Les photos du foyer ne sont pas incluses dans le JSON.',
+    en: 'OFF images remain online. Household photos are not included in the JSON.',
+  },
+  'Export terminé.': { fr: 'Export terminé.', en: 'Export complete.' },
+  'Export terminé. Les photos du foyer n’y sont pas incluses.': {
+    fr: 'Export terminé. Les photos du foyer n’y sont pas incluses.',
+    en: 'Export complete. Household photos are not included.',
+  },
+  'Export trop volumineux (2 Mo maximum). Utilisez la sauvegarde administrative.': {
+    fr: 'Export trop volumineux (2 Mo maximum). Utilisez la sauvegarde administrative.',
+    en: 'Export too large (2 MB maximum). Use the administrative backup.',
+  },
   'Le produit associé n’existe plus. Impossible de remettre cet article dans la liste.': {
     fr: 'Le produit associé n’existe plus. Impossible de remettre cet article dans la liste.',
     en: 'The linked product no longer exists. This item cannot be put back on the list.',

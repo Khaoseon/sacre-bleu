@@ -37,8 +37,6 @@ const backend: ReserveBackend = {
     );
   },
   createReserve: unavailable,
-  inviteMember: unavailable,
-  acceptInvitation: unavailable,
 };
 const store = new SharedPantryStore(backend, 'u', 'r', sessionStorage, () => online);
 await store.refresh();

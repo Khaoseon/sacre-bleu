@@ -1,11 +1,6 @@
 import type { Client } from './client';
 import type { Database, Json } from './database.generated';
-import type {
-  InvitationReceipt,
-  MutationReceipt,
-  ReserveBackend,
-  ReserveSnapshot,
-} from './contracts';
+import type { MutationReceipt, ReserveBackend, ReserveSnapshot } from './contracts';
 import { backendError, BackendError } from './errors';
 import { categories, units } from '../model';
 import { imageUrl, isLookupBarcode } from '../productInfo';
@@ -15,6 +10,12 @@ function object(value: Json): Record<string, Json | undefined> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new BackendError('Réponse serveur illisible.', 'uncertain');
   return value;
+}
+function base64(bytes: Uint8Array) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
 }
 function membership(value: Json) {
   const row = object(value);
@@ -60,41 +61,6 @@ export class SupabaseBackend implements ReserveBackend {
   }
   async createReserve(requestId: string, name: string) {
     return membership(await this.rpc('create_reserve', { p_request_id: requestId, p_name: name }));
-  }
-  async inviteMember(
-    requestId: string,
-    reserveId: string,
-    email: string,
-  ): Promise<InvitationReceipt> {
-    const row = object(
-      await this.rpc('invite_member', {
-        p_request_id: requestId,
-        p_reserve_id: reserveId,
-        p_email: email,
-      }),
-    );
-    if (
-      typeof row.invitation_id !== 'string' ||
-      typeof row.reserve_id !== 'string' ||
-      typeof row.expires_at !== 'string' ||
-      !(row.token === null || typeof row.token === 'string')
-    )
-      throw new BackendError('Réponse d’invitation illisible.', 'uncertain');
-    return {
-      invitation_id: row.invitation_id,
-      reserve_id: row.reserve_id,
-      expires_at: row.expires_at,
-      token: row.token,
-    };
-  }
-  async acceptInvitation(requestId: string, invitationId: string, token: string) {
-    return membership(
-      await this.rpc('accept_invitation', {
-        p_request_id: requestId,
-        p_invitation_id: invitationId,
-        p_token: token,
-      }),
-    );
   }
   async getSnapshot(reserveId: string): Promise<ReserveSnapshot | null> {
     const data = await this.rpc('get_reserve_snapshot', { p_reserve_id: reserveId }, false);
@@ -153,57 +119,30 @@ export class SupabaseBackend implements ReserveBackend {
       const bytes = command.payload.hash
         ? photoDraft(session.user.id, reserveId, command.payload.hash)
         : undefined;
-      const body = bytes ? new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }) : undefined;
-      // Once dispatched, retries resolve/fence this UUID without re-uploading.
-      // This also keeps recovery independent of the decoder's hourly budget.
+      // Bytes leave tab memory once: a retry sends the digest alone, which the server
+      // answers with the original receipt or fences as aborted.
       clearPhotoDrafts(session.user.id, reserveId);
-      try {
-        const response = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/product-photo`,
-          {
-            method: 'POST',
-            cache: 'no-store',
-            redirect: 'error',
-            signal: AbortSignal.timeout(10000),
-            headers: {
-              Authorization: `Bearer ${session.access_token}`,
-              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-              'Content-Type': 'image/jpeg',
-              'X-Photo-Intent': JSON.stringify({
-                request_id: requestId,
-                reserve_id: reserveId,
-                ...command.payload,
-              }),
-            },
-            body,
-          },
-        );
-        const data = await response.json();
-        if (!response.ok) throw backendError(data, response.status >= 500);
-        if (data.aborted)
-          throw new BackendError('Photo non enregistrée. Sélectionnez-la à nouveau.', 'rejected');
-        if (!Number.isSafeInteger(data.revision))
-          throw new BackendError('Résultat à vérifier par une reprise.', 'uncertain');
-        clearPhotoDrafts(session.user.id, reserveId);
-        return data as MutationReceipt;
-      } catch (error) {
-        throw backendError(error, true);
-      }
+      const row = object(
+        await this.rpc('mutate_reserve', {
+          p_request_id: requestId,
+          p_reserve_id: reserveId,
+          p_action: 'photo',
+          p_payload: { ...command.payload, ...(bytes ? { data: base64(bytes) } : {}) },
+        }),
+      );
+      if (row.aborted)
+        throw new BackendError('Photo non enregistrée. Sélectionnez-la à nouveau.', 'rejected');
+      if (typeof row.revision !== 'number')
+        throw new BackendError('Résultat à vérifier par une reprise.', 'uncertain');
+      return row as unknown as MutationReceipt;
     }
     const row = object(
-      command.action === 'restore'
-        ? await this.rpc('restore_reserve', {
-            p_request_id: requestId,
-            p_reserve_id: reserveId,
-            p_expected_revision: command.payload.expected_revision,
-            p_backup: JSON.parse(JSON.stringify(command.payload.backup)) as Json,
-          })
-        : await this.rpc('mutate_reserve', {
-            p_request_id: requestId,
-            p_reserve_id: reserveId,
-            p_action: command.action,
-            p_payload: command.payload,
-          }),
+      await this.rpc('mutate_reserve', {
+        p_request_id: requestId,
+        p_reserve_id: reserveId,
+        p_action: command.action,
+        p_payload: command.payload,
+      }),
     );
     if (typeof row.revision !== 'number')
       throw new BackendError('Résultat à vérifier par une reprise.', 'uncertain');

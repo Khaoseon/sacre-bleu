@@ -21,7 +21,8 @@ begin execute q; return null; exception when others then return sqlerrm; end $$;
 grant execute on function pg_temp.code(text) to authenticated;
 
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='private' and p.proname like 'act\_%' and not p.prosecdef),0::bigint,'Every action function is security definer');
-select ok(not has_function_privilege('authenticated','private.act_stock(public.reserves,uuid,jsonb,boolean)','EXECUTE'),'Action functions are not callable by clients');
+select is((select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='private' and p.proname like 'act\_%' and pg_get_function_identity_arguments(p.oid) <> 'p_reserve reserves, p_request uuid, p_payload jsonb'),0::bigint,'Every action has the dispatcher signature');
+select ok(not has_function_privilege('authenticated','private.act_stock(public.reserves,uuid,jsonb)','EXECUTE'),'Action functions are not callable by clients');
 select ok(not has_function_privilege('authenticated','private.apply_stock_delta(uuid,uuid,integer)','EXECUTE'),'Stock writer is not callable by clients');
 select ok(not has_function_privilege('anon','public.get_reserve_revision(uuid)','EXECUTE'),'Anonymous cannot poll a revision');
 
@@ -56,6 +57,9 @@ select is((select value->'changes'->'shopping'->0->>'product_id' from fixture wh
 select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'stock','{"product_id":"00000000-0000-0000-0000-000000000999","delta":1}')$$),'product_not_found','product_not_found');
 select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'delete_shopping','{"shopping_id":"00000000-0000-0000-0000-000000000999"}')$$),'shopping_not_found','shopping_not_found');
 select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'nope','{}')$$),'unknown_action','unknown_action');
+select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'stock(x); select 1; --','{}')$$),'unknown_action','Action names cannot inject SQL');
+select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'correct_scan','{}')$$),'unknown_action','Internal helpers are not actions');
+select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'update_product','{"product_id":"00000000-0000-0000-0000-000000000102","photo_path":"x/y/z.jpg"}')$$),'invalid_payload','Photo references are written only by the photo action');
 select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'stock','{"product_id":"00000000-0000-0000-0000-000000000999","delta":1,"x":1}')$$),'invalid_payload','invalid_payload');
 select is(pg_temp.code($$select public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'add_shopping','{"name":"x","quantity":0}')$$),'invalid_quantity','invalid_quantity');
 select is(pg_temp.code($$select public.mutate_reserve(null,pg_temp.reserve(),'add_shopping','{"name":"x","quantity":1}')$$),'idempotency_key_required','idempotency_key_required');

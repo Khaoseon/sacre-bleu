@@ -1,16 +1,13 @@
 import type { ReserveSnapshot } from './backend/contracts';
 import { BACKUP_MAX_BYTES, parseBackup, validateBackup, type UserBackup } from './model';
 
+/** Portable export of the inventory domain. Household photos are not part of it. */
 export function backupSnapshot(snapshot: ReserveSnapshot): UserBackup {
-  if (snapshot.products.some((p) => p.photo_path !== null))
-    throw new Error(
-      'Une photo privée nécessite une sauvegarde administrative. Export utilisateur interrompu pour éviter une copie incomplète.',
-    );
   return snapshotDomain(snapshot);
 }
 
-// The offline copy validates the same inventory domain, but retains opaque photo
-// references in its scoped snapshot. Only portable export must refuse those refs.
+// The offline copy validates the same inventory domain and keeps opaque photo
+// references in its scoped snapshot.
 function snapshotDomain(snapshot: ReserveSnapshot): UserBackup {
   return validateBackup({
     format: 'sacre-bleu',
@@ -43,7 +40,7 @@ export function downloadBackup(backup: UserBackup) {
   const content = JSON.stringify(backup, null, 2);
   if (new TextEncoder().encode(content).length > BACKUP_MAX_BYTES)
     throw new Error(
-      'Export trop volumineux pour une restauration utilisateur (2 Mo maximum). Utilisez la sauvegarde administrative.',
+      'Export trop volumineux (2 Mo maximum). Utilisez la sauvegarde administrative.',
     );
   const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
   const link = document.createElement('a');

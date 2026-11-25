@@ -119,17 +119,17 @@ begin
 end $$;
 
 -- Catalogue --------------------------------------------------------------------------
-create function private.act_create_product(p_reserve public.reserves, p_payload jsonb) returns jsonb
+create function private.act_create_product(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_initial integer; v_constraint text;
 begin
-  perform private.validate_keys(p_payload,array['id','name','barcode','brand','size','unit','category','photo_path','off_barcode','off_image_url','initial_quantity','minimum']);
+  perform private.validate_keys(p_payload,array['id','name','barcode','brand','size','unit','category','off_barcode','off_image_url','initial_quantity','minimum']);
   v_id := coalesce((p_payload->>'id')::uuid,gen_random_uuid());
   v_initial := coalesce((p_payload->>'initial_quantity')::integer,0);
   begin
-    insert into public.products(id,reserve_id,name,barcode,brand,size,unit,category,photo_path,off_barcode,off_image_url) values (
+    insert into public.products(id,reserve_id,name,barcode,brand,size,unit,category,off_barcode,off_image_url) values (
       v_id,p_reserve.id,btrim(p_payload->>'name'),nullif(btrim(p_payload->>'barcode'),''),nullif(btrim(p_payload->>'brand'),''),
-      (p_payload->>'size')::numeric,p_payload->>'unit',p_payload->>'category',p_payload->>'photo_path',p_payload->>'off_barcode',p_payload->>'off_image_url');
+      (p_payload->>'size')::numeric,p_payload->>'unit',p_payload->>'category',p_payload->>'off_barcode',p_payload->>'off_image_url');
     insert into public.product_stock(product_id,reserve_id,quantity,minimum) values (v_id,p_reserve.id,v_initial,(p_payload->>'minimum')::integer);
   exception
     when unique_violation then
@@ -141,11 +141,11 @@ begin
   return private.result(jsonb_build_object('product_id',v_id,'stock',v_initial),jsonb_build_object('products',jsonb_build_array(v_id)));
 end $$;
 
-create function private.act_update_product(p_reserve public.reserves, p_payload jsonb) returns jsonb
+create function private.act_update_product(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_constraint text;
 begin
-  perform private.validate_keys(p_payload,array['product_id','name','barcode','brand','size','unit','category','photo_path','off_barcode','off_image_url','minimum']);
+  perform private.validate_keys(p_payload,array['product_id','name','barcode','brand','size','unit','category','off_barcode','off_image_url','minimum']);
   v_id := (p_payload->>'product_id')::uuid;
   perform 1 from public.products where id = v_id and reserve_id = p_reserve.id for update;
   if not found then perform private.fail('P0002','product_not_found'); end if;
@@ -157,7 +157,6 @@ begin
       size = case when p_payload ? 'size' then (p_payload->>'size')::numeric else size end,
       unit = case when p_payload ? 'unit' then p_payload->>'unit' else unit end,
       category = case when p_payload ? 'category' then p_payload->>'category' else category end,
-      photo_path = case when p_payload ? 'photo_path' then p_payload->>'photo_path' else photo_path end,
       off_barcode = case when p_payload ? 'off_barcode' then p_payload->>'off_barcode' else off_barcode end,
       off_image_url = case when p_payload ? 'off_image_url' then p_payload->>'off_image_url' else off_image_url end,
       updated_at = clock_timestamp()
@@ -175,7 +174,7 @@ begin
   return private.result(jsonb_build_object('product_id',v_id),jsonb_build_object('products',jsonb_build_array(v_id)));
 end $$;
 
-create function private.act_delete_product(p_reserve public.reserves, p_payload jsonb) returns jsonb
+create function private.act_delete_product(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_detached uuid[];
 begin
@@ -192,7 +191,7 @@ begin
 end $$;
 
 -- Shopping ---------------------------------------------------------------------------
-create function private.act_add_shopping(p_reserve public.reserves, p_payload jsonb) returns jsonb
+create function private.act_add_shopping(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_link uuid; v_total integer; v_product public.products; v_item public.shopping_items; v_id uuid;
 begin
@@ -218,7 +217,7 @@ begin
   return private.result(jsonb_build_object('shopping_id',v_id),jsonb_build_object('shopping',jsonb_build_array(v_id)));
 end $$;
 
-create function private.act_update_shopping(p_reserve public.reserves, p_payload jsonb) returns jsonb
+create function private.act_update_shopping(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_item public.shopping_items; v_total integer; v_checked boolean;
 begin
@@ -239,7 +238,7 @@ begin
   return private.result(jsonb_build_object('shopping_id',v_id),jsonb_build_object('shopping',jsonb_build_array(v_id)));
 end $$;
 
-create function private.act_delete_shopping(p_reserve public.reserves, p_payload jsonb) returns jsonb
+create function private.act_delete_shopping(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid;
 begin
@@ -256,7 +255,7 @@ language sql stable set search_path = '' as $$
   select coalesce(jsonb_agg(id),'[]'::jsonb) from public.shopping_items where reserve_id = p_reserve and product_id = p_product;
 $$;
 
-create function private.act_stock(p_reserve public.reserves, p_request uuid, p_payload jsonb, p_scan boolean) returns jsonb
+create function private.move_stock(p_reserve public.reserves, p_request uuid, p_payload jsonb, p_scan boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_delta integer; v_before jsonb; v_stock public.product_stock; v_response jsonb := '{}'::jsonb;
 begin
@@ -278,7 +277,7 @@ begin
 end $$;
 
 -- Compensation of the caller's own scan. Returns {"unchanged":true,...} when the total is the same.
-create function private.act_correct_scan(p_reserve public.reserves, p_payload jsonb, p_undo boolean) returns jsonb
+create function private.correct_scan(p_reserve public.reserves, p_payload jsonb, p_undo boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_scan private.scan_operations; v_id uuid; v_stock public.product_stock; v_total integer; v_delta integer;
 begin
@@ -308,32 +307,37 @@ begin
     jsonb_build_object('products',jsonb_build_array(v_id),'shopping',private.linked_shopping_ids(p_reserve.id,v_id)));
 end $$;
 
+create function private.act_stock(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
+language sql security definer set search_path = '' as $$ select private.move_stock(p_reserve,p_request,p_payload,false) $$;
+create function private.act_scan(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
+language sql security definer set search_path = '' as $$ select private.move_stock(p_reserve,p_request,p_payload,true) $$;
+create function private.act_adjust_scan(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
+language sql security definer set search_path = '' as $$ select private.correct_scan(p_reserve,p_payload,false) $$;
+create function private.act_undo_scan(p_reserve public.reserves, p_request uuid, p_payload jsonb) returns jsonb
+language sql security definer set search_path = '' as $$ select private.correct_scan(p_reserve,p_payload,true) $$;
+
 -- Dispatcher -------------------------------------------------------------------------
--- The reserve row is the serialization point; every action runs after its lock.
+-- An action is exactly a function private.act_<action>(public.reserves,uuid,jsonb): adding an
+-- action never copies this dispatcher. The reserve row is the serialization point; every
+-- action runs after its lock. A payload field "data" (bulk bytes) is never kept in the
+-- receipt journal: its action must also receive and verify its digest.
 create or replace function public.mutate_reserve(p_request_id uuid,p_reserve_id uuid,p_action text,p_payload jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_params jsonb := jsonb_build_object('action',p_action,'reserve_id',p_reserve_id,'payload',p_payload);
-  v_cached jsonb; v_reserve public.reserves; v_result jsonb; v_revision bigint;
+  v_params jsonb := jsonb_build_object('action',p_action,'reserve_id',p_reserve_id,'payload',
+    case when jsonb_typeof(p_payload) = 'object' then p_payload - 'data' else p_payload end);
+  v_cached jsonb; v_reserve public.reserves; v_result jsonb; v_revision bigint; v_function regprocedure;
 begin
   v_cached := private.begin_request(p_request_id,v_params);
   v_reserve := private.lock_reserve(p_reserve_id);
   if v_cached is not null then return v_cached; end if;
-  case p_action
-    when 'create_product' then v_result := private.act_create_product(v_reserve,p_payload);
-    when 'update_product' then v_result := private.act_update_product(v_reserve,p_payload);
-    when 'delete_product' then v_result := private.act_delete_product(v_reserve,p_payload);
-    when 'add_shopping' then v_result := private.act_add_shopping(v_reserve,p_payload);
-    when 'update_shopping' then v_result := private.act_update_shopping(v_reserve,p_payload);
-    when 'delete_shopping' then v_result := private.act_delete_shopping(v_reserve,p_payload);
-    when 'stock' then v_result := private.act_stock(v_reserve,p_request_id,p_payload,false);
-    when 'scan' then v_result := private.act_stock(v_reserve,p_request_id,p_payload,true);
-    when 'adjust_scan' then v_result := private.act_correct_scan(v_reserve,p_payload,false);
-    when 'undo_scan' then v_result := private.act_correct_scan(v_reserve,p_payload,true);
-    else perform private.fail('22023','unknown_action');
-  end case;
+  if p_action is not null and p_action ~ '^[a-z][a-z_]{1,39}$' then
+    v_function := to_regprocedure('private.act_' || p_action || '(public.reserves,uuid,jsonb)');
+  end if;
+  if v_function is null then perform private.fail('22023','unknown_action'); end if;
+  execute format('select private.%I($1,$2,$3)','act_' || p_action) using v_reserve,p_request_id,p_payload into v_result;
   if coalesce((v_result->'response'->>'unchanged')::boolean,false) then
-    -- Same total: nothing written, the revision does not move.
+    -- Nothing written (same scan total, fenced photo): the revision does not move.
     v_revision := v_reserve.revision;
   else
     update public.reserves set revision = revision+1,updated_at = clock_timestamp() where id = p_reserve_id returning revision into v_revision;

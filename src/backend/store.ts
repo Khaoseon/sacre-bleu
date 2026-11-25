@@ -2,7 +2,6 @@ import type { MutationReceipt, ReserveBackend, ReserveCommand, ReserveSnapshot }
 import { backendError, BackendError } from './errors';
 import { MAX_QUANTITY, type Product, type Sort, type State } from '../model';
 import type { PrivateReserveCache } from '../storage';
-import { validateBackup, type UserBackup } from '../model';
 import { stagePhoto, clearPhotoDrafts } from '../photos';
 
 export const PENDING_PREFIX = 'app-reserve.pending.v1:';
@@ -424,13 +423,6 @@ export class SharedPantryStore {
     return this.mutate(
       [{ action: 'stock', payload: { product_id: p.id, delta } }],
       'Quantité mise à jour.',
-    );
-  }
-  restore(backup: UserBackup, revision: number) {
-    validateBackup(backup);
-    return this.mutate(
-      [{ action: 'restore', payload: { backup, expected_revision: revision } }],
-      'Restauration terminée.',
     );
   }
   scanProduct(productId: string, mode: 1 | -1) {

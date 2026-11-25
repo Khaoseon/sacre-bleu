@@ -15,7 +15,7 @@ import { BackupSettings } from './BackupSettings';
 import { SupabaseBackend } from './backend/adapter';
 import { ReserveAuth } from './backend/auth';
 import { backendError } from './backend/errors';
-import { consumeLink, invitationLink, type Invitation, type IncomingLink } from './backend/links';
+import { consumeLink, type IncomingLink } from './backend/links';
 import { clearPrivateIntents, PENDING_PREFIX, SharedPantryStore } from './backend/store';
 import { usePantry } from './backend/usePantry';
 import { EdgeProductProvider } from './productLookupClient';
@@ -87,12 +87,10 @@ function Gate({
   );
 }
 function AuthForm({
-  invitation,
   theme,
   linkError,
   onConnected,
 }: {
-  invitation?: Invitation;
   theme: ThemeController;
   linkError?: string;
   onConnected: () => Promise<void>;
@@ -112,11 +110,7 @@ function AuthForm({
   );
   return (
     <Gate title={signup ? t('Créer votre compte.') : t('Votre réserve, à deux.')} theme={theme}>
-      <p>
-        {invitation
-          ? t('Connectez-vous avec l’adresse invitée pour rejoindre la réserve.')
-          : t('Connectez-vous pour retrouver votre stock et vos courses.')}
-      </p>
+      <p>{t('Connectez-vous pour retrouver votre stock et vos courses.')}</p>
       {!auth && (
         <p role="alert" className="form-error">
           {t(
@@ -235,16 +229,12 @@ function AuthForm({
 type ReserveChoice = { id: string; name: string };
 function Membership({
   session,
-  invitation,
   onSelect,
-  clearInvitation,
   theme,
   logout,
 }: {
   session: Session;
-  invitation?: Invitation;
   onSelect: (id: string) => void;
-  clearInvitation: () => void;
   theme: ThemeController;
   logout: () => void;
 }) {
@@ -254,7 +244,6 @@ function Membership({
   const [name, setName] = useState(defaultName);
   const [busy, setBusy] = useState(false);
   const [load, setLoad] = useState(0);
-  const acceptId = useRef(crypto.randomUUID());
   const createKey = `${PENDING_PREFIX}${session.user.id}:create-reserve`;
   const [creation, setCreation] = useState<{ id: string; name: string } | null>(() => {
     try {
@@ -267,7 +256,7 @@ function Membership({
     let active = true;
     setError('');
     setReserves(null);
-    if (!navigator.onLine && !invitation && !creation) {
+    if (!navigator.onLine && !creation) {
       const cached = privateCache.read(session.user.id);
       if (cached) {
         onSelect(cached.snapshot.reserve.id);
@@ -279,19 +268,19 @@ function Membership({
       .then((rows) => {
         if (!active) return;
         setReserves(rows);
-        if (!invitation && rows.length === 1 && !creation) onSelect(rows[0].id);
+        if (rows.length === 1 && !creation) onSelect(rows[0].id);
       })
       .catch((e) => {
         if (active) {
           const cached = privateCache.read(session.user.id);
-          if (!invitation && !creation && cached) onSelect(cached.snapshot.reserve.id);
+          if (!creation && cached) onSelect(cached.snapshot.reserve.id);
           else setError(backendError(e).message);
         }
       });
     return () => {
       active = false;
     };
-  }, [session.user.id, load, invitation, creation, onSelect]);
+  }, [session.user.id, load, creation, onSelect]);
   async function create() {
     if (busy) return;
     if (cloudPersonalAccess && !creation) {
@@ -318,15 +307,12 @@ function Membership({
       setBusy(false);
     }
   }
-  const alreadyMember = invitation && reserves?.some((r) => r.id === invitation.reserveId);
   useUpdateBlocker(() =>
     busy || creation
       ? 'Terminez ou vérifiez la demande de réserve avant d’actualiser.'
-      : invitation
-        ? 'Traitez l’invitation ouverte avant d’actualiser.'
-        : name !== defaultName
-          ? 'Terminez la saisie du nom de réserve avant d’actualiser.'
-          : null,
+      : name !== defaultName
+        ? 'Terminez la saisie du nom de réserve avant d’actualiser.'
+        : null,
   );
   return (
     <Gate title={t('Votre réserve.')} theme={theme}>
@@ -347,60 +333,16 @@ function Membership({
         </>
       ) : (
         <>
-          {invitation && (
-            <section className="account-section">
-              <h2>{t('Rejoindre la réserve')}</h2>
-              <p>
-                {alreadyMember
-                  ? t('Vous faites déjà partie de cette réserve.')
-                  : t('L’invitation doit correspondre à votre adresse email confirmée.')}
-              </p>
-              <button
-                className="primary-button"
-                disabled={busy}
-                onClick={async () => {
-                  if (alreadyMember) {
-                    clearInvitation();
-                    onSelect(invitation.reserveId);
-                    return;
-                  }
-                  setBusy(true);
-                  setError('');
-                  try {
-                    const result = await backend!.acceptInvitation(
-                      acceptId.current,
-                      invitation.id,
-                      invitation.token,
-                    );
-                    clearInvitation();
-                    onSelect(result.reserve_id);
-                  } catch (e) {
-                    const failure = backendError(e, true);
-                    setError(failure.message);
-                    if (failure.kind === 'rejected') acceptId.current = crypto.randomUUID();
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {alreadyMember ? t('Ouvrir la réserve') : t('Accepter l’invitation')}
-              </button>
-              <button className="text-button" onClick={clearInvitation} disabled={busy}>
-                {t('Ignorer cette invitation')}
-              </button>
-            </section>
-          )}
-          {!invitation &&
-            reserves.map((reserve) => (
-              <button
-                className="secondary-button"
-                key={reserve.id}
-                onClick={() => onSelect(reserve.id)}
-              >
-                {reserve.name}
-              </button>
-            ))}
-          {!invitation && (!cloudPersonalAccess || !!creation) && (
+          {reserves.map((reserve) => (
+            <button
+              className="secondary-button"
+              key={reserve.id}
+              onClick={() => onSelect(reserve.id)}
+            >
+              {reserve.name}
+            </button>
+          ))}
+          {(!cloudPersonalAccess || !!creation) && (
             <form
               className="product-form account-section"
               onSubmit={(e) => {
@@ -428,7 +370,7 @@ function Membership({
               </button>
             </form>
           )}
-          {!invitation && cloudPersonalAccess && !creation && reserves.length === 0 && (
+          {cloudPersonalAccess && !creation && reserves.length === 0 && (
             <p role="status">
               {t('Aucune réserve accessible. Contactez la personne qui administre votre réserve.')}
             </p>
@@ -456,28 +398,7 @@ function SharingSettings({
   logout: () => void;
 }) {
   const view = usePantrySettings(store);
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [link, setLink] = useState('');
-  const [notice, setNotice] = useState('');
-  const pendingKey = `${PENDING_PREFIX}${session.user.id}:${store.reserveId}:invite`;
-  const [pending, setPending] = useState<{ id: string; email: string } | null>(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null');
-    } catch {
-      return null;
-    }
-  });
   const snapshot = view.snapshot;
-  useUpdateBlocker(() =>
-    busy || pending
-      ? 'Terminez ou vérifiez l’invitation avant d’actualiser.'
-      : email || link
-        ? 'Terminez l’invitation ou fermez les réglages avant d’actualiser.'
-        : null,
-  );
-  const owner = snapshot?.reserve.owner_id === session.user.id;
   return (
     <>
       <section className="account-section">
@@ -492,114 +413,6 @@ function SharingSettings({
           ))}
         </ul>
       </section>
-      {owner && snapshot && snapshot.members.length < 2 && (
-        <form
-          className="product-form account-section"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (busy) return;
-            const intent = pending ?? { id: crypto.randomUUID(), email: email.trim() };
-            setBusy(true);
-            setError('');
-            setLink('');
-            setNotice('');
-            try {
-              sessionStorage.setItem(pendingKey, JSON.stringify(intent));
-              setPending(intent);
-              const result = await backend!.inviteMember(intent.id, store.reserveId, intent.email);
-              sessionStorage.removeItem(pendingKey);
-              setPending(null);
-              if (result.token)
-                setLink(
-                  invitationLink(location.origin, {
-                    reserveId: result.reserve_id,
-                    id: result.invitation_id,
-                    token: result.token,
-                  }),
-                );
-              else
-                setNotice(
-                  'L’invitation a été créée, mais son lien n’est plus disponible. Générez un nouveau lien pour remplacer le précédent.',
-                );
-            } catch (e) {
-              const failure = backendError(e, true);
-              setError(failure.message);
-              if (failure.kind === 'rejected') {
-                sessionStorage.removeItem(pendingKey);
-                setPending(null);
-              }
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <h3>{t('Inviter une personne')}</h3>
-          <label>
-            {t('Email du destinataire')}{' '}
-            <input
-              type="email"
-              required
-              disabled={busy || !!pending}
-              value={pending?.email ?? email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <button
-            className="secondary-button"
-            disabled={busy || !navigator.onLine || !!view.pending}
-          >
-            {busy
-              ? t('Veuillez patienter…')
-              : pending
-                ? t('Reprendre l’invitation')
-                : t('Générer un lien d’invitation')}
-          </button>
-          <small>
-            {t('Valable 24 h pour cette adresse. Un nouveau lien remplace les précédents.')}
-          </small>
-        </form>
-      )}
-      {link && (
-        <div className="invitation-result">
-          <label>
-            {t('Lien temporaire')}{' '}
-            <input readOnly value={link} onFocus={(e) => e.target.select()} />
-          </label>
-          <button
-            className="secondary-button"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(link);
-                setNotice('Lien copié.');
-              } catch {
-                setError('Copie impossible. Sélectionnez et copiez le lien.');
-              }
-            }}
-          >
-            {t('Copier le lien')}
-          </button>
-          {!!navigator.share && (
-            <button
-              className="text-button"
-              onClick={async () => {
-                try {
-                  await navigator.share({ title: t('Rejoindre ma réserve'), url: link });
-                } catch {
-                  /* Cancellation is harmless. */
-                }
-              }}
-            >
-              {t('Partager')}
-            </button>
-          )}
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="form-error">
-          {message(error)}
-        </p>
-      )}
-      {notice && <p role="status">{message(notice)}</p>}
       <BackupSettings store={store} />
       <p className="form-note">
         {t(
@@ -727,16 +540,12 @@ export default function Root() {
   useUpdateBlocker(() =>
     confirming || session === undefined
       ? 'Attendez la vérification du compte avant d’actualiser.'
-      : incoming.invitation || incoming.confirmation
+      : incoming.confirmation
         ? 'Terminez le traitement du lien ouvert avant d’actualiser.'
         : null,
   );
   useEffect(() => {
-    const update = () => {
-      const next = consumeLink(location, history);
-      setIncoming(next);
-      if (next.invitation) setReserveId(null);
-    };
+    const update = () => setIncoming(consumeLink(location, history));
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
@@ -811,7 +620,7 @@ export default function Root() {
       .then(() => {
         if (active) {
           setConfirming(false);
-          setIncoming((i) => ({ invitation: i.invitation }));
+          setIncoming({});
         }
       })
       .catch((error) => {
@@ -873,7 +682,6 @@ export default function Root() {
   if (!session)
     return (
       <AuthForm
-        invitation={incoming.invitation}
         linkError={privacyError || incoming.error || confirmationError}
         theme={theme}
         onConnected={async () => {
@@ -892,14 +700,12 @@ export default function Root() {
         }}
       />
     );
-  if (!reserveId || incoming.invitation)
+  if (!reserveId)
     return (
       <Membership
         key={session.user.id}
         session={session}
-        invitation={incoming.invitation}
         onSelect={setReserveId}
-        clearInvitation={() => setIncoming({})}
         theme={theme}
         logout={logout}
       />

@@ -23,7 +23,7 @@
     "test:db": "supabase test db",
     "test:db:concurrency": "node --test --test-concurrency=1 scripts/backend/concurrency.integration.mjs",
     "test:db:api": "node --test scripts/backend/auth-api.integration.mjs && vitest run --config vitest.shared.config.ts",
-    "test:edge": "node --test --test-concurrency=1 scripts/backend/photos.integration.mjs scripts/backend/off-edge.integration.mjs",
+    "test:edge": "node --test --test-concurrency=1 scripts/backend/off-edge.integration.mjs",
     "backup:cloud": "node scripts/backend/cloud-backup.mjs create",
     "backup:verify": "node scripts/backend/cloud-backup.mjs verify",
     "backup:extract": "node scripts/backend/cloud-backup.mjs extract",

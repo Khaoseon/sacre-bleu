@@ -211,50 +211,17 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      accept_invitation: {
-        Args: { p_invitation_id: string; p_request_id: string; p_token: string };
-        Returns: Json;
-      };
       claim_product_lookup: { Args: { p_cooldown_seconds?: number }; Returns: boolean };
       claim_product_lookup_slot: { Args: { p_cooldown_seconds?: number }; Returns: Json };
-      claim_product_photo: { Args: { p_reserve_id: string }; Returns: undefined };
-      commit_product_photo: {
-        Args: {
-          p_actor: string;
-          p_data: string;
-          p_expected_path: string;
-          p_expected_version: number;
-          p_hash: string;
-          p_height: number;
-          p_product_id: string;
-          p_request_id: string;
-          p_reserve_id: string;
-          p_width: number;
-        };
-        Returns: Json;
-      };
       create_reserve: { Args: { p_name: string; p_request_id: string }; Returns: Json };
       get_reserve_revision: { Args: { p_reserve_id: string }; Returns: number };
       get_reserve_snapshot: { Args: { p_reserve_id: string }; Returns: Json };
-      invite_member: {
-        Args: { p_email: string; p_request_id: string; p_reserve_id: string };
-        Returns: Json;
-      };
       mutate_reserve: {
         Args: { p_action: string; p_payload: Json; p_request_id: string; p_reserve_id: string };
         Returns: Json;
       };
       read_product_photo: {
         Args: { p_path: string; p_product_id: string; p_reserve_id: string };
-        Returns: Json;
-      };
-      restore_reserve: {
-        Args: {
-          p_backup: Json;
-          p_expected_revision: number;
-          p_request_id: string;
-          p_reserve_id: string;
-        };
         Returns: Json;
       };
     };

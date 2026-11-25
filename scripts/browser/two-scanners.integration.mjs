@@ -72,16 +72,7 @@ try {
       p_name: 'Deux scanners isolés',
     })
   ).reserve_id;
-  const invite = await rpc(clients[0], 'invite_member', {
-    p_request_id: randomUUID(),
-    p_reserve_id: reserve,
-    p_email: users[1].email,
-  });
-  await rpc(clients[1], 'accept_invitation', {
-    p_request_id: randomUUID(),
-    p_invitation_id: invite.invitation_id,
-    p_token: invite.token,
-  });
+  await admin.query('select private.add_member($1,$2)', [reserve, users[1].email]);
   const ids = [randomUUID(), randomUUID()];
   for (let index = 0; index < 2; index++) {
     await rpc(clients[0], 'mutate_reserve', {

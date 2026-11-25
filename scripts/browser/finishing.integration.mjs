@@ -87,28 +87,8 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await dialog.locator('.settings-more > summary').click();
   await page.setViewportSize({ width: 320, height: 568 });
-  const backup = { version: 1, exportedAt: '2026-10-31T10:00:00Z', products: [], shopping: [] };
-  // Use the exact export schema from the production exporter, with empty synthetic data.
-  const exported = await page.evaluate(async () => {
-    const { backupSnapshot } = await import('/src/storage.ts');
-    return backupSnapshot({
-      reserve: { id: 'r', name: 'Fixture', revision: 1 },
-      products: [],
-      shopping: [],
-    });
-  });
-  Object.assign(backup, exported);
-  await dialog.locator('input[type=file]').setInputFiles({
-    name: 'fixture.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(backup)),
-  });
-  const restore = dialog.getByRole('button', {
-    name: 'Replace and restore pantry',
-    exact: true,
-  });
-  await restore.waitFor();
-  assert(await restore.isDisabled(), 'Restore requires backup and explicit confirmation');
+  // JSON export only (restoration was retired): the settings fit at 320 px in every theme.
+  await dialog.getByRole('button', { name: 'Export pantry JSON', exact: true }).waitFor();
   await fits();
   for (const theme of ['light', 'maison', 'maison-night']) {
     await dialog.locator(`input[name=theme][value="${theme}"]`).check();
@@ -117,16 +97,10 @@ try {
   await dialog.locator('input[name=theme][value=light]').check();
   await page.setViewportSize({ width: 320, height: 812 });
   await dialog.evaluate((d) => {
-    d.scrollTop = d.querySelector('.restore-preview').offsetTop - 20;
+    d.scrollTop = d.querySelector('.backup-settings').offsetTop - 20;
   });
-  await page.screenshot({ path: resolve(captures, 'restore-en-320.png') });
+  await page.screenshot({ path: resolve(captures, 'backup-en-320.png') });
   await page.setViewportSize({ width: 320, height: 568 });
-  await dialog
-    .getByRole('button', { name: 'Download backup before replacement', exact: true })
-    .click();
-  assert(await restore.isDisabled(), 'Download alone cannot authorize restoration');
-  await dialog.locator('.restore-preview input[type=checkbox]').check();
-  assert(await restore.isEnabled());
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.finishingFixture.offline());
   await page.locator('.local-button[data-state=offline]').waitFor();
@@ -151,7 +125,7 @@ try {
   await update.waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
   console.log(
-    'Finishing: Auth drafts, keyboard/focus, EN settings, 320px restore guards, three appearances, offline and uncertain recovery passed. Four representative captures; no remote requests.',
+    'Finishing: Auth drafts, keyboard/focus, EN settings at 320px, three appearances, offline and uncertain recovery passed. Four representative captures; no remote requests.',
   );
 } finally {
   await browser?.close();

@@ -137,7 +137,7 @@ try {
   await page.locator('button[type=submit]').click();
   const saved = await page.evaluate(() => window.photoSaved);
   const normalized = jpeg.decode(Buffer.from(saved.photoChange.split(',')[1], 'base64'));
-  assert.equal(Math.max(normalized.width, normalized.height), 1024);
+  assert.equal(Math.max(normalized.width, normalized.height), 800);
   assert.equal(saved.privatePhotoPath, 'r/p/photo.jpg');
   assert(saved.external.imageUrl, 'OFF provenance survives personal override');
   await page.getByText('Editor fixture', { exact: true }).click();

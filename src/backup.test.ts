@@ -208,15 +208,17 @@ describe('portable user backup', () => {
     expect(() => parseBackup(' '.repeat(2_000_001))).toThrow();
     expect(() => validateBackup(null)).toThrow();
   });
-  it('refuses an incomplete private photo export', () => {
+  it('exports the inventory even when a product has a household photo', () => {
     const s = snapshotFixture();
     s.products[0].photo_path = 'r/p/a.webp';
-    expect(() => backupSnapshot(s)).toThrow(/photo privée/);
+    const b = backupSnapshot(s);
+    expect(b.products[0].name).toBe(s.products[0].name);
+    expect(JSON.stringify(b)).not.toContain('r/p/a.webp');
   });
 });
 describe('private offline copy', () => {
   it.each(['r/p/private.jpg', 'legacy/photo.webp'])(
-    'keeps current stock offline with opaque photo reference %s without allowing portable export',
+    'keeps current stock offline with opaque photo reference %s, outside the portable export',
     async (path) => {
       const storage = storageFixture();
       const cache = new PrivateReserveCache(storage, 'photos');
@@ -237,7 +239,7 @@ describe('private offline copy', () => {
       expect(offline.getSnapshot().status).toBe('offline');
       expect(offline.getSnapshot().snapshot).toEqual(latest);
       expect(offline.writable).toBe(false);
-      expect(() => backupSnapshot(latest)).toThrow(/photo privée/);
+      expect(JSON.stringify(backupSnapshot(latest))).not.toContain(path);
       const broken = structuredClone(latest);
       broken.shopping[0].product_id = 'missing';
       expect(() => cache.write('u', broken, Date.now())).toThrow();
@@ -351,7 +353,7 @@ describe('private offline copy', () => {
     const store = new SharedPantryStore(backend, 'u', 'r', storage, () => online, 100, cache);
     expect(store.getSnapshot().status).toBe('offline');
     expect(store.getSnapshot().snapshot?.products).toHaveLength(1);
-    expect(await store.restore(backupFixture(), 3)).toBe(false);
+    expect(await store.deleteShopping('item')).toBe(false);
     expect(calls).toBe(0);
     expect(store.getSnapshot().pending).toBeNull();
     online = true;

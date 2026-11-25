@@ -69,16 +69,7 @@ try {
       p_name: 'Release QA fictive',
     })
   ).reserve_id;
-  const invite = await rpc(clients[0], 'invite_member', {
-    p_request_id: randomUUID(),
-    p_reserve_id: reserve,
-    p_email: users[1].email,
-  });
-  await rpc(clients[1], 'accept_invitation', {
-    p_request_id: randomUUID(),
-    p_invitation_id: invite.invitation_id,
-    p_token: invite.token,
-  });
+  await admin.query('select private.add_member($1,$2)', [reserve, users[1].email]);
   server = spawn(
     process.execPath,
     ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort'],
@@ -256,8 +247,14 @@ try {
   await page.screenshot({ path: 'test-results/phase7c/connected-stock-375.png' });
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await dialog.getByText('Compte et réserve', { exact: true }).click();
+  // The export never refuses because of a photo: it says the photos are not included.
+  const exported = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Exporter la réserve JSON', exact: true }).click();
-  await dialog.getByRole('alert').filter({ hasText: /photo/i }).waitFor();
+  await exported;
+  await dialog
+    .getByRole('status')
+    .filter({ hasText: 'Les photos du foyer n’y sont pas incluses.' })
+    .waitFor();
   await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
   await stock.getByRole('button', { name: 'Détails de Riz QA modifié' }).click();
   await dialog.getByRole('button', { name: 'Modifier le produit', exact: true }).click();

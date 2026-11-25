@@ -44,43 +44,13 @@ const cloudBuildEnv = {
   VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_ci_fixture',
 };
 
-let edge = null;
-async function ensurePhotoFunction() {
+function ensureLocalStack() {
   const status = spawnSync(process.execPath, [cli, 'status', '-o', 'json'], { encoding: 'utf8' });
   if (status.status !== 0)
     throw Error('Local Supabase stack is not running: start Docker, then npm run db:start.');
   const api = new URL(JSON.parse(status.stdout).API_URL);
   if (!['127.0.0.1', 'localhost'].includes(api.hostname))
     throw Error('Browser suites refuse a non-local Supabase API.');
-  const ready = async () => {
-    try {
-      const response = await fetch(new URL('/functions/v1/product-photo', api), {
-        method: 'OPTIONS',
-        signal: AbortSignal.timeout(1500),
-      });
-      return response.ok;
-    } catch {
-      return false;
-    }
-  };
-  if (await ready()) return;
-  edge = spawn(process.execPath, [cli, 'functions', 'serve', 'product-photo', '--no-verify-jwt'], {
-    stdio: 'ignore',
-    windowsHide: true,
-  });
-  const deadline = Date.now() + 60_000;
-  while (!(await ready())) {
-    if (Date.now() > deadline || edge.exitCode !== null)
-      throw Error('Local product-photo function did not start within 60 s.');
-    await new Promise((r) => setTimeout(r, 300));
-  }
-}
-function stopPhotoFunction() {
-  if (!edge) return;
-  if (process.platform === 'win32')
-    spawnSync('taskkill', ['/pid', String(edge.pid), '/T', '/F'], { stdio: 'ignore' });
-  else edge.kill('SIGINT');
-  spawnSync('docker', ['rm', '-f', 'supabase_edge_runtime_app_reserve'], { stdio: 'ignore' });
 }
 
 function run({ file, engine }) {
@@ -105,18 +75,14 @@ function run({ file, engine }) {
 }
 
 const results = [];
-try {
-  if (selected.some((s) => s.stack)) await ensurePhotoFunction();
-  for (const suite of selected) {
-    const result = await run(suite);
-    results.push(result);
-    console.log(
-      `${result.ok ? 'PASS' : 'FAIL'} ${result.file} [${result.engine}] ${result.seconds.toFixed(1)} s`,
-    );
-    if (!result.ok) console.log(result.output.trim().split('\n').slice(-25).join('\n'));
-  }
-} finally {
-  stopPhotoFunction();
+if (selected.some((s) => s.stack)) ensureLocalStack();
+for (const suite of selected) {
+  const result = await run(suite);
+  results.push(result);
+  console.log(
+    `${result.ok ? 'PASS' : 'FAIL'} ${result.file} [${result.engine}] ${result.seconds.toFixed(1)} s`,
+  );
+  if (!result.ok) console.log(result.output.trim().split('\n').slice(-25).join('\n'));
 }
 const failed = results.filter((r) => !r.ok);
 const total = results.reduce((sum, r) => sum + r.seconds, 0);

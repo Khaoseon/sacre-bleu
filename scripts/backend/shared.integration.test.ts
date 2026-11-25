@@ -7,7 +7,7 @@ import pg from 'pg';
 import type { Database } from '../../src/backend/database.generated';
 import { SupabaseBackend } from '../../src/backend/adapter';
 import { ReserveAuth } from '../../src/backend/auth';
-import { parseLink, invitationLink } from '../../src/backend/links';
+import { parseLink } from '../../src/backend/links';
 import { SharedPantryStore } from '../../src/backend/store';
 import type { ReserveBackend } from '../../src/backend/contracts';
 import { publishedClient } from './legacy-client.mjs';
@@ -152,31 +152,13 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
       refused = true;
     }
     expect(refused).toBe(true);
-    const invite = await owner.backend.inviteMember(crypto.randomUUID(), reserveId, member.email);
-    if (!invite.token) throw new Error('Missing initial invitation secret.');
-    const parsed = parseLink(
-      new URL(
-        invitationLink('http://localhost:5173', {
-          reserveId,
-          id: invite.invitation_id,
-          token: invite.token,
-        }),
-      ).hash,
-    ).invitation!;
-    const acceptId = crypto.randomUUID();
-    await member.backend.acceptInvitation(acceptId, parsed.id, parsed.token);
-    await member.backend.acceptInvitation(acceptId, parsed.id, parsed.token);
+    // The project owner adds the second member in SQL; no client RPC can do it.
+    await admin.query('select private.add_member($1,$2)', [reserveId, member.email]);
     expect((await member.backend.getSnapshot(reserveId))?.members.length).toBe(2);
-    refused = false;
-    try {
-      await member.backend.inviteMember(crypto.randomUUID(), reserveId, 'third@example.test');
-    } catch {
-      refused = true;
-    }
-    expect(refused).toBe(true);
-    console.log(
-      'PASS empty reserve, private reads, invitation, idempotent accept and owner permissions.',
-    );
+    await expect(
+      admin.query('select private.add_member($1,$2)', [reserveId, owner.email]),
+    ).rejects.toMatchObject({ code: '23514' });
+    console.log('PASS empty reserve, private reads, SQL-only membership and owner permissions.');
     const a = new SharedPantryStore(owner.backend, owner.id, reserveId, journal(), () => true);
     const b = new SharedPantryStore(member.backend, member.id, reserveId, journal(), () => true);
     stores.push(a, b);
@@ -196,16 +178,14 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
       },
     };
     expect(await a.saveProduct(product, false)).toBe(true);
-    // Private photos now require the dedicated processor: legacy metadata must
-    // reject forged references. Actual photo preservation is covered by the
-    // separate authenticated Edge/API photo integration test.
+    // Photo references are written only by the photo action.
     const photoPath = `${reserveId}/${product.id}/reserved.webp`;
     await expect(
       owner.backend.execute(crypto.randomUUID(), reserveId, {
         action: 'update_product',
         payload: { product_id: product.id, photo_path: photoPath },
       }),
-    ).rejects.toMatchObject({ code: '42501' });
+    ).rejects.toMatchObject({ code: '22023', reason: 'invalid_payload' });
     await a.refresh();
     expect(await a.saveProduct({ ...product, brand: 'Marque test', quantity: 9999 }, true)).toBe(
       true,

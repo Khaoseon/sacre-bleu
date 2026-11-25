@@ -13,6 +13,6 @@
 - Requires Docker Desktop running. `npm run db:start` (ports 55321 API, 55322 DB, 55324 Mailpit), `npm run db:stop`.
 - `npm run env:local` writes `.env.local` for `npm run dev`. Without it, the app shows an unconfigured sign-in screen.
 - Backend suites: `npm run db:reset && npm run test:db && npm run test:db:concurrency && npm run test:db:api`.
-- Edge suites need the functions served in another terminal: `npx supabase functions serve --no-verify-jwt`, then `npm run test:edge`. `test:e2e -- --stack` starts `product-photo` by itself when needed.
+- The Edge suite needs the functions served in another terminal: `npx supabase functions serve --no-verify-jwt`, then `npm run test:edge` (Open Food Facts lookup only).
 - `.env.cloud.local` holds the hosted project's public URL and key; only `npm run build:cloud` reads it. Do not open it otherwise.
 - Do not touch the ignored `.tmp/` and `.tools/` folders.

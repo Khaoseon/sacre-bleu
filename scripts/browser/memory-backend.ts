@@ -309,12 +309,6 @@ export function memoryReserve(initial: State) {
     createReserve: async () => {
       throw Error('Outside fixture scope');
     },
-    inviteMember: async () => {
-      throw Error('Outside fixture scope');
-    },
-    acceptInvitation: async () => {
-      throw Error('Outside fixture scope');
-    },
     getSnapshot: async () => {
       if (!online) throw new BackendError('Hors ligne.', 'unavailable');
       return structuredClone(snapshot);
