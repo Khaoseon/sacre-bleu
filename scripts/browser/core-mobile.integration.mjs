@@ -39,7 +39,7 @@ try {
   );
   await page.route('https://images.openfoodfacts.org/images/products/5449000000996.jpg', (route) =>
     route.fulfill({
-      path: resolve('explorations/7a/assets/reality/5449000000996.jpg'),
+      path: resolve('scripts/browser/fixtures/5449000000996.jpg'),
       contentType: 'image/jpeg',
     }),
   );

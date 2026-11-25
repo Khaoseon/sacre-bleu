@@ -508,7 +508,7 @@ try {
         releasePhoto = resolve;
       });
       await route.fulfill({
-        path: 'explorations/7a/assets/reality/5449000000996.jpg',
+        path: 'scripts/browser/fixtures/5449000000996.jpg',
         contentType: 'image/jpeg',
       });
     },

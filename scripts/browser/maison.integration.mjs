@@ -244,13 +244,13 @@ try {
   // A genuine OFF photo is replayed from the existing licensed local fixture.
   await context.route('https://images.openfoodfacts.org/images/products/5449000000996.jpg', (r) =>
     r.fulfill({
-      path: 'explorations/7a/assets/reality/5449000000996.jpg',
+      path: 'scripts/browser/fixtures/5449000000996.jpg',
       contentType: 'image/jpeg',
     }),
   );
   await context.route('https://images.openfoodfacts.org/images/products/3017620422003.jpg', (r) =>
     r.fulfill({
-      path: 'explorations/7a/assets/reality/3017620422003.jpg',
+      path: 'scripts/browser/fixtures/3017620422003.jpg',
       contentType: 'image/jpeg',
     }),
   );
