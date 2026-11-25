@@ -187,7 +187,8 @@ try {
     await page.getByRole('button', { name: 'Annuler la dernière opération' }).click();
     await page.getByRole('button', { name: 'Continuer à scanner' }).click();
   });
-  if (!metricsOnly) await context.tracing.stop({ path: `test-results/motion-${label}-${rate}.zip` });
+  if (!metricsOnly)
+    await context.tracing.stop({ path: `test-results/motion-${label}-${rate}.zip` });
   const retained = new Set(results.flatMap((result) => result.frames.map((frame) => frame.file)));
   for (const file of await readdir(output)) {
     if (/^(navigation|sheet|quantity|shopping|scanner)-\d+\.jpg$/.test(file) && !retained.has(file))
