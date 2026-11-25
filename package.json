@@ -9,7 +9,7 @@
     "build:cloud": "tsc -b && vite build --mode cloud",
     "preview": "vite preview --host 127.0.0.1",
     "phone:serve": "node scripts/phone-serve.mjs",
-    "test": "vitest run src && node --test scripts/phone-serve.test.mjs",
+    "test": "vitest run src scripts/backend/contract.memory.test.ts && node --test scripts/phone-serve.test.mjs",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -674,7 +674,19 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
 
   return {
     actor,
-    snapshot: () => structuredClone(snapshot),
+    /** Same order as get_reserve_snapshot: categories, products by name, shopping by age. */
+    snapshot(): ReserveSnapshot {
+      const copy = structuredClone(snapshot);
+      copy.categories.sort((a, b) => a.sort_order - b.sort_order);
+      copy.products.sort((a, b) =>
+        a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1,
+      );
+      copy.marks.sort((a, b) => (a.product_id < b.product_id ? -1 : 1));
+      copy.shopping.sort((a, b) =>
+        a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1,
+      );
+      return copy;
+    },
     execute(requestId: string, command: ReserveCommand): MutationReceipt {
       const { data: _bytes, ...payload } = command.payload as Record<string, unknown>;
       const params = JSON.stringify({ action: command.action, payload });
