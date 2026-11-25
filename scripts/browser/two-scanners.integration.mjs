@@ -222,7 +222,8 @@ try {
   }
   let snapshot = await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve });
   for (const product of snapshot.products) assert.equal(product.quantity, 1);
-  for (const item of snapshot.shopping) assert.equal(item.quantity, 4);
+  // Scans never change manual shopping.
+  for (const item of snapshot.shopping) assert.equal(item.quantity, 5);
   // A distinct new presentation on each camera works after the remote revision.
   await Promise.all(pages.map((page, index) => present(page, codes[1 - index])));
   await Promise.all(
@@ -236,7 +237,7 @@ try {
   assert.equal(offRequests, 0);
   snapshot = await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve });
   for (const product of snapshot.products) assert.equal(product.quantity, 2);
-  for (const item of snapshot.shopping) assert.equal(item.quantity, 3);
+  for (const item of snapshot.shopping) assert.equal(item.quantity, 5);
   // Unknown: internal wait opens a manual form, preserving the live camera.
   await present(pages[0], '7613034626844');
   const form = pages[0].getByRole('dialog', { name: 'Nouveau code-barres' });

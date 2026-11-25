@@ -7,6 +7,7 @@ const snapshot = (revision = 1): ReserveSnapshot => ({
   reserve: { id: 'r', name: 'Réserve', owner_id: 'u', revision, created_at: '', updated_at: '' },
   members: [],
   categories: [],
+  marks: [],
   products: [],
   shopping: [],
 });

@@ -25,8 +25,19 @@ export interface Product {
   external?: ExternalReference;
   category?: Category;
   quantity: number;
+  /** Alert threshold: in alert while quantity < minimum. */
   minimum?: number;
+  /** Optional quantity to buy back to; without it, buy back to the threshold. */
+  target?: number;
   updatedAt: string;
+}
+/** Server state of an automatic line (never the line itself, which is computed). */
+export interface ShoppingMark {
+  productId: string;
+  checked: boolean;
+  dismissed: boolean;
+  /** Household correction relative to the automatic quantity. */
+  offset: number;
 }
 export interface ShoppingItem {
   id: string;
@@ -36,13 +47,17 @@ export interface ShoppingItem {
   name: string;
   quantity: number;
   checked: boolean;
+  /** Computed line of a product in alert (id: autoLineId(productId)). */
+  automatic?: true;
 }
 export interface State {
   version: 1;
   revision: number;
   categories: Category[];
   products: Product[];
+  /** Displayed list: manual items followed by the automatic lines (see shoppingLines). */
   shopping: ShoppingItem[];
+  marks?: ShoppingMark[];
   sort: Sort;
 }
 export class StaleOperationError extends Error {}
@@ -118,7 +133,7 @@ export const MAX_QUANTITY = 9999;
 // Portable user backup. No membership, session, secret, receipt or server version.
 export interface UserBackup {
   format: 'sacre-bleu';
-  version: 1;
+  version: 2;
   exportedAt: string;
   products: {
     id: string;
@@ -131,6 +146,7 @@ export interface UserBackup {
     category: string | null;
     quantity: number;
     minimum: number | null;
+    target: number | null;
     off_barcode: string | null;
     off_image_url: string | null;
     updatedAt: string;
@@ -177,7 +193,7 @@ export function validateBackup(value: unknown): UserBackup {
   const root = object(value, ['format', 'version', 'exportedAt', 'products', 'shopping']);
   if (
     root.format !== 'sacre-bleu' ||
-    root.version !== 1 ||
+    root.version !== 2 ||
     !date(root.exportedAt) ||
     !Array.isArray(root.products) ||
     !Array.isArray(root.shopping) ||
@@ -200,6 +216,7 @@ export function validateBackup(value: unknown): UserBackup {
       'category',
       'quantity',
       'minimum',
+      'target',
       'off_barcode',
       'off_image_url',
       'updatedAt',
@@ -210,6 +227,10 @@ export function validateBackup(value: unknown): UserBackup {
       !text(p.name, 120) ||
       !count(p.quantity) ||
       !(p.minimum === null || count(p.minimum)) ||
+      !(
+        p.target === null ||
+        (count(p.target) && typeof p.minimum === 'number' && (p.target as number) >= p.minimum)
+      ) ||
       !(p.brand === null || text(p.brand, 80)) ||
       !(
         p.barcode === null ||
@@ -421,15 +442,48 @@ export function addShopping(
     ],
   };
 }
+export const inAlert = (p: Pick<Product, 'quantity' | 'minimum'>) =>
+  p.minimum !== undefined && p.quantity < p.minimum;
+/** Sous le seuil, on achète cible − stock ; sans cible, seuil − stock. */
+export const automaticQuantity = (p: Pick<Product, 'quantity' | 'minimum' | 'target'>) =>
+  inAlert(p) ? (p.target ?? p.minimum!) - p.quantity : 0;
+export const autoLineId = (productId: string) => `auto:${productId}`;
+export const autoLineProduct = (id: string) => (id.startsWith('auto:') ? id.slice(5) : null);
+/**
+ * One line per product. A product in alert is shown as its automatic line unless a manual
+ * linked item exists (the manual line wins) or the line was dismissed. Quantity of an
+ * automatic line: automatic quantity plus the household correction, at least one.
+ */
+export function shoppingLines(
+  products: Product[],
+  marks: ShoppingMark[],
+  items: ShoppingItem[],
+): ShoppingItem[] {
+  const byProduct = new Map(marks.map((m) => [m.productId, m]));
+  const manual = new Set(items.map((i) => i.productId).filter(Boolean));
+  const automatic = products
+    .filter((p) => inAlert(p) && !manual.has(p.id) && !byProduct.get(p.id)?.dismissed)
+    .map((p): ShoppingItem => {
+      const mark = byProduct.get(p.id);
+      return {
+        id: autoLineId(p.id),
+        productId: p.id,
+        name: p.name,
+        quantity: Math.min(MAX_QUANTITY, Math.max(1, automaticQuantity(p) + (mark?.offset ?? 0))),
+        checked: mark?.checked ?? false,
+        automatic: true,
+      };
+    });
+  return [...items, ...automatic];
+}
+/** Products in alert whose automatic line was dismissed, offered to be added back. */
 export function suggestions(state: State) {
+  const dismissed = new Set((state.marks ?? []).filter((m) => m.dismissed).map((m) => m.productId));
   return state.products
     .filter(
-      (p) =>
-        p.minimum !== undefined &&
-        p.quantity < p.minimum &&
-        !state.shopping.some((i) => i.productId === p.id && !i.checked),
+      (p) => inAlert(p) && dismissed.has(p.id) && !state.shopping.some((i) => i.productId === p.id),
     )
-    .map((p) => ({ product: p, quantity: p.minimum! - p.quantity }));
+    .map((p) => ({ product: p, quantity: automaticQuantity(p) }));
 }
 
 /** Re-add to the current list, preserving the product link and accumulation rules. */

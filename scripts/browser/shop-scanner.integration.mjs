@@ -92,6 +92,18 @@ try {
   assert.equal((await state()).shopping.filter((i) => i.productId === 'pates').length, 0);
   await row('Éponges').locator('summary').click();
   await row('Éponges').getByRole('button', { name: 'Supprimer Éponges des courses' }).click();
+  // A product in alert has its own line; dismissing it makes it a suggestion again.
+  assert.equal(
+    (await state()).shopping.filter((i) => i.productId === 'riz' && i.automatic).length,
+    1,
+  );
+  await row('Riz basmati').locator('summary').click();
+  await row('Riz basmati')
+    .getByRole('button', { name: 'Supprimer Riz basmati des courses' })
+    .click();
+  await page.waitForFunction(
+    () => !window.fixture.state().shopping.some((i) => i.productId === 'riz'),
+  );
   await shopping.getByRole('button', { name: 'À réapprovisionner', exact: true }).click();
   const dialog = page.locator('dialog[open]');
   assert(
@@ -146,8 +158,9 @@ try {
     .getByText('Coca-Cola Original', { exact: true })
     .waitFor();
   assert.equal((await state()).products.find((p) => p.id === 'off-cola').quantity, 3);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').quantity, 0);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, true);
+  // Scans never change manual shopping (phase 1 of the redesign).
+  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').quantity, 1);
+  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, false);
   await fits();
   // Ready/confirmed/repeat/manual remain reachable above the bottom navigation.
   const manual = await scanner.locator('.manual-code summary').boundingBox();
@@ -159,7 +172,7 @@ try {
   await scanner.getByRole('button', { name: 'Retirer', exact: true }).click();
   await scanner.getByRole('button', { name: 'Scanner à nouveau', exact: true }).click();
   assert.equal((await state()).products.find((p) => p.id === 'off-cola').quantity, 2);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, true);
+  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, false);
   assert.equal(await scanner.locator('.scan-correction > strong').textContent(), '−1');
   await scanner.locator('.manual-code summary').click();
   await scanner.locator('#barcode').fill('1234567890128');

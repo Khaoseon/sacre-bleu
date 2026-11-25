@@ -9,6 +9,11 @@ import {
   selectProducts,
   suggestions,
   undoOperation,
+  automaticQuantity,
+  autoLineId,
+  autoLineProduct,
+  inAlert,
+  shoppingLines,
 } from './model';
 
 describe('Quantités et catalogue', () => {
@@ -86,16 +91,11 @@ describe('Quantités et catalogue', () => {
   });
 });
 describe('Courses et scans', () => {
-  it('propose seulement les écarts sous seuil, sans ajout automatique', () => {
+  it('ne propose que les lignes automatiques ignorées', () => {
     const state = sampleState();
-    expect(suggestions(state).map((s) => [s.product.id, s.quantity])).toEqual([
-      ['riz', 1],
-      ['pois', 2],
-    ]);
+    expect(suggestions(state)).toEqual([]);
     expect(state.shopping).toHaveLength(2);
-    expect(
-      suggestions(addShopping(state, 'Pois chiches', 2, 'pois')).map((s) => s.product.id),
-    ).toEqual(['riz']);
+    expect(suggestions(addShopping(state, 'Pois chiches', 2, 'pois'))).toEqual([]);
   });
   it('ne rapproche jamais un article libre du catalogue par son nom', () => {
     const state = addShopping(sampleState(), 'Thon au naturel', 5);
@@ -134,5 +134,54 @@ describe('Courses et scans', () => {
     expect(state.shopping[0].productId).toBeUndefined();
     expect(state.shopping[0].name).toBe('Thon au naturel');
     expect(() => changeStock(state, 'thon', 1)).toThrow('existe');
+  });
+});
+
+describe('Liste de courses calculée', () => {
+  const base = { updatedAt: '' };
+  const lait = { ...base, id: 'lait', name: 'Lait', quantity: 1, minimum: 4, target: 6 };
+  const pates = { ...base, id: 'pates', name: 'Pâtes', quantity: 1, minimum: 2 };
+  const riz = { ...base, id: 'riz', name: 'Riz', quantity: 0 };
+  const plein = { ...base, id: 'plein', name: 'Plein', quantity: 4, minimum: 4 };
+  it('achète cible − stock, ou seuil − stock sans cible, strictement sous le seuil', () => {
+    expect(automaticQuantity(lait)).toBe(5);
+    expect(automaticQuantity(pates)).toBe(1);
+    expect(automaticQuantity(riz)).toBe(0);
+    expect(inAlert(plein)).toBe(false);
+    expect(automaticQuantity(plein)).toBe(0);
+  });
+  it('affiche une ligne automatique par produit en alerte, jamais écrite', () => {
+    const lines = shoppingLines([lait, pates, riz, plein], [], []);
+    expect(lines.map((l) => [l.id, l.quantity, l.checked, l.automatic])).toEqual([
+      [autoLineId('lait'), 5, false, true],
+      [autoLineId('pates'), 1, false, true],
+    ]);
+    expect(autoLineProduct(lines[0].id)).toBe('lait');
+    expect(autoLineProduct('manual-id')).toBeNull();
+  });
+  it('applique la correction comme un écart qui suit le stock', () => {
+    const mark = { productId: 'lait', checked: false, dismissed: false, offset: 3 };
+    expect(shoppingLines([lait], [mark], [])[0].quantity).toBe(8);
+    expect(shoppingLines([{ ...lait, quantity: 2 }], [mark], [])[0].quantity).toBe(7);
+    const lower = { ...mark, offset: -10 };
+    expect(shoppingLines([lait], [lower], [])[0].quantity, 'au moins un').toBe(1);
+    expect(shoppingLines([lait], [{ ...mark, checked: true }], [])[0].checked).toBe(true);
+  });
+  it('masque une ligne ignorée et la propose de nouveau', () => {
+    const mark = { productId: 'pates', checked: false, dismissed: true, offset: 0 };
+    const state = {
+      ...sampleState(),
+      products: [pates],
+      marks: [mark],
+      shopping: shoppingLines([pates], [mark], []),
+    };
+    expect(state.shopping).toEqual([]);
+    expect(suggestions(state).map((s) => [s.product.id, s.quantity])).toEqual([['pates', 1]]);
+  });
+  it('laisse gagner la ligne manuelle liée et garde les articles libres', () => {
+    const manual = { id: 'm', productId: 'lait', name: 'Lait', quantity: 2, checked: false };
+    const free = { id: 'f', name: 'Éponges', quantity: 1, checked: true };
+    const lines = shoppingLines([lait, pates], [], [manual, free]);
+    expect(lines.map((l) => l.id)).toEqual(['m', 'f', autoLineId('pates')]);
   });
 });

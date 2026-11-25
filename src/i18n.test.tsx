@@ -228,6 +228,7 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
       },
       members: [],
       categories: [],
+      marks: [],
       products: [],
       shopping: [],
     };
@@ -281,6 +282,7 @@ it('updates authenticated saving/synchronized feedback and preserves the pending
     },
     members: [],
     categories: [],
+    marks: [],
     products: [],
     shopping: [],
   };

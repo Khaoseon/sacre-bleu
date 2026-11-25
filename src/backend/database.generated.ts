@@ -48,6 +48,7 @@ export type Database = {
           product_id: string;
           quantity: number;
           reserve_id: string;
+          target: number | null;
           updated_at: string;
           version: number;
         };
@@ -57,6 +58,7 @@ export type Database = {
           product_id: string;
           quantity?: number;
           reserve_id: string;
+          target?: number | null;
           updated_at?: string;
           version?: number;
         };
@@ -65,6 +67,7 @@ export type Database = {
           product_id?: string;
           quantity?: number;
           reserve_id?: string;
+          target?: number | null;
           updated_at?: string;
           version?: number;
         };
@@ -255,6 +258,45 @@ export type Database = {
           },
           {
             foreignKeyName: 'shopping_items_reserve_id_product_id_fkey';
+            columns: ['reserve_id', 'product_id'];
+            isOneToOne: false;
+            referencedRelation: 'products';
+            referencedColumns: ['reserve_id', 'id'];
+          },
+        ];
+      };
+      shopping_marks: {
+        Row: {
+          checked: boolean;
+          dismissed: boolean;
+          product_id: string;
+          quantity_offset: number;
+          reserve_id: string;
+          updated_at: string;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          checked?: boolean;
+          dismissed?: boolean;
+          product_id: string;
+          quantity_offset?: number;
+          reserve_id: string;
+          updated_at?: string;
+          version?: number;
+        };
+        Update: {
+          checked?: boolean;
+          dismissed?: boolean;
+          product_id?: string;
+          quantity_offset?: number;
+          reserve_id?: string;
+          updated_at?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shopping_marks_reserve_id_product_id_fkey';
             columns: ['reserve_id', 'product_id'];
             isOneToOne: false;
             referencedRelation: 'products';

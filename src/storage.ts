@@ -16,7 +16,7 @@ function snapshotDomain(snapshot: ReserveSnapshot): UserBackup {
   };
   return validateBackup({
     format: 'sacre-bleu',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     products: snapshot.products.map((p) => ({
       id: p.id,
@@ -28,6 +28,7 @@ function snapshotDomain(snapshot: ReserveSnapshot): UserBackup {
       category: category(p.category_id),
       quantity: p.quantity,
       minimum: p.minimum,
+      target: p.target ?? null,
       off_barcode: p.off_barcode,
       off_image_url: p.off_image_url,
       updatedAt: new Date(p.updated_at).toISOString(),

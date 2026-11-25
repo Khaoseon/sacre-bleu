@@ -12,7 +12,7 @@ const id = '00000000-0000-0000-0000-000000000101';
 const item = '00000000-0000-0000-0000-000000000102';
 export const backupFixture = (): UserBackup => ({
   format: 'sacre-bleu',
-  version: 1,
+  version: 2,
   exportedAt: '2026-10-30T10:00:00.000Z',
   products: [
     {
@@ -25,6 +25,7 @@ export const backupFixture = (): UserBackup => ({
       category: 'feculents',
       quantity: 0,
       minimum: 2,
+      target: null,
       off_barcode: null,
       off_image_url: null,
       updatedAt: '2026-10-30T09:00:00.000Z',
@@ -46,6 +47,7 @@ const snapshotFixture = (): ReserveSnapshot => ({
       updated_at: '',
     },
   ],
+  marks: [],
   products: backupFixture().products.map(({ category: _category, ...p }) => ({
     ...p,
     category_id: 'c',
@@ -96,7 +98,7 @@ describe('portable user backup', () => {
     [
       'future version',
       (b) => {
-        Object.assign(b, { version: 2 });
+        Object.assign(b, { version: 3 });
       },
     ],
     [

@@ -39,7 +39,7 @@ select is((select value->'changes'->'products'->0->>'stock_version' from fixture
 
 insert into fixture values ('item',public.mutate_reserve(gen_random_uuid(),pg_temp.reserve(),'add_shopping','{"product_id":"00000000-0000-0000-0000-000000000101","quantity":3}'));
 insert into fixture values ('scan',public.mutate_reserve('20000000-0000-0000-0000-000000000001',pg_temp.reserve(),'scan','{"product_id":"00000000-0000-0000-0000-000000000101","delta":1}'));
-select is((select value->'changes'->'shopping'->0->>'quantity' from fixture where key='scan'),'2','Scan receipt carries the linked shopping row it reduced');
+select is((select value->'changes'->'marks'->0->>'quantity_offset' from fixture where key='scan'),'3','Scan receipt carries the mark of the product line');
 select is((select value->'changes'->'products'->0->>'quantity' from fixture where key='scan'),'1','Scan receipt carries the new stock');
 select is(
   (select value->'changes'->'products' from fixture where key='scan'),

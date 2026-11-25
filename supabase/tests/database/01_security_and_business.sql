@@ -65,9 +65,9 @@ select throws_ok($$insert into public.reserve_members values ((select (value->>'
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
 
-insert into fixture values ('product',public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'create_product','{"id":"00000000-0000-0000-0000-000000000101","name":"Thon test","barcode":"1234567890128","minimum":2}'));
+insert into fixture values ('product',public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'create_product','{"id":"00000000-0000-0000-0000-000000000101","name":"Thon test","barcode":"1234567890128"}'));
 select is((select quantity from public.product_stock),0,'Catalogue creation creates a distinct zero-stock row');
-select is((select count(*) from public.shopping_items),0::bigint,'Minimum threshold never adds shopping automatically');
+select is((select count(*) from public.shopping_items),0::bigint,'Creating a product never adds shopping');
 select throws_ok($$select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'create_product','{"name":"Duplicate","barcode":"1234567890128"}')$$,'23505',null,'Barcode unique inside reserve');
 reset role;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}';
@@ -85,7 +85,7 @@ insert into fixture values ('linked',public.mutate_reserve(gen_random_uuid(),(se
 insert into fixture values ('free',public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'add_shopping','{"name":"Thon test","quantity":7}'));
 insert into fixture values ('scan',public.mutate_reserve('20000000-0000-0000-0000-000000000001',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'scan','{"product_id":"00000000-0000-0000-0000-000000000101","delta":1}'));
 select is((select quantity from public.product_stock),1,'First scan adds one');
-select is((select quantity from public.shopping_items where product_id is not null),4,'First scan deducts one linked shopping unit');
+select is((select quantity from public.shopping_items where product_id is not null),5,'Scan leaves manual shopping unchanged');
 select is((select quantity from public.shopping_items where product_id is null),7,'Free homonym never deducted');
 select is(public.mutate_reserve('20000000-0000-0000-0000-000000000001',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'scan','{"product_id":"00000000-0000-0000-0000-000000000101","delta":1}'),(select value from fixture where key='scan'),'Scan replay returns exact original result');
 select is((select quantity from public.product_stock),1,'Replay does not double stock');
@@ -93,21 +93,19 @@ select throws_ok($$select public.mutate_reserve('20000000-0000-0000-0000-0000000
 
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'adjust_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":1,"quantity":5}');
 select is((select quantity from public.product_stock),5,'Adjustment to five adds total five');
-select is((select quantity from public.shopping_items where product_id is not null),0,'Adjustment to five deducts total five');
-select ok((select checked from public.shopping_items where product_id is not null),'Completed linked item checked');
+select is((select quantity from public.shopping_items where product_id is not null),5,'Adjustment leaves manual shopping unchanged');
+select ok(not (select checked from public.shopping_items where product_id is not null),'Adjustment never checks a manual item');
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'adjust_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":2,"quantity":3}');
 select is((select quantity from public.product_stock),3,'Reduction restores stock delta');
-select is((select quantity from public.shopping_items where product_id is not null),2,'Reduction restores shopping delta');
-select ok(not (select checked from public.shopping_items where product_id is not null),'Reduction unchecks restored item');
+select is((select quantity from public.shopping_items where product_id is not null),5,'Reduction leaves manual shopping unchanged');
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'adjust_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":3,"quantity":8}');
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'adjust_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":4,"quantity":6}');
-select is((select quantity from public.shopping_items where product_id is not null),0,'Reduction above shopping baseline does not invent shopping');
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'adjust_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":5,"quantity":2}');
-select is((select quantity from public.shopping_items where product_id is not null),3,'Successive adjustments remain coherent');
+select is((select quantity from public.product_stock),2,'Successive adjustments remain coherent');
 select throws_ok($$select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'adjust_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":6,"quantity":0}')$$,'22023',null,'Use undo, not zero-quantity adjustment');
 select public.mutate_reserve('20000000-0000-0000-0000-000000000002',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'undo_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":6}');
 select is((select quantity from public.product_stock),0,'Compensating undo restores original stock');
-select is((select quantity from public.shopping_items where product_id is not null),5,'Compensating undo restores original shopping');
+select is((select quantity from public.shopping_items where product_id is not null),5,'Undo leaves manual shopping unchanged');
 select is((select count(*) from public.products),1::bigint,'Zero-stock product stays in catalogue');
 select public.mutate_reserve('20000000-0000-0000-0000-000000000002',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'undo_scan','{"scan_id":"20000000-0000-0000-0000-000000000001","expected_version":6}');
 select is((select quantity from public.product_stock),0,'Undo replay does not compensate twice');
@@ -131,14 +129,14 @@ select throws_ok($$select public.mutate_reserve(gen_random_uuid(),(select (value
 select is((select quantity from public.product_stock),2,'Stale undo preserves newer stock');
 reset role;
 
-create function pg_temp.fail_shopping() returns trigger language plpgsql as $$ begin raise exception 'simulated shopping failure'; end $$;
-create trigger test_partial_failure before update on public.shopping_items for each row execute function pg_temp.fail_shopping();
+create function pg_temp.fail_catalogue() returns trigger language plpgsql as $$ begin raise exception 'simulated catalogue failure'; end $$;
+create trigger test_partial_failure before update on public.products for each row execute function pg_temp.fail_catalogue();
 set local role authenticated;
-select throws_ok($$select public.mutate_reserve('20000000-0000-0000-0000-000000000099',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'scan','{"product_id":"00000000-0000-0000-0000-000000000101","delta":1}')$$,'P0001',null,'Injected shopping failure aborts scan');
+select throws_ok($$select public.mutate_reserve('20000000-0000-0000-0000-000000000099',(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'scan','{"product_id":"00000000-0000-0000-0000-000000000101","delta":1}')$$,'P0001',null,'Failure after the stock write aborts the scan');
 select is((select quantity from public.product_stock),2,'Partial failure rolls stock back');
 select is((select quantity from public.shopping_items where product_id is not null),5,'Partial failure preserves shopping');
 reset role;
-drop trigger test_partial_failure on public.shopping_items;
+drop trigger test_partial_failure on public.products;
 select is((select count(*) from private.requests where request_id='20000000-0000-0000-0000-000000000099'),0::bigint,'Failed transaction leaves no successful idempotency receipt');
 set local role authenticated;
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'delete_product','{"product_id":"00000000-0000-0000-0000-000000000101"}');

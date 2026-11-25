@@ -1,6 +1,16 @@
 import type { MutationReceipt, ReserveBackend, ReserveCommand, ReserveSnapshot } from './contracts';
 import { backendError, BackendError } from './errors';
-import { MAX_QUANTITY, type Category, type Product, type Sort, type State } from '../model';
+import {
+  autoLineProduct,
+  MAX_QUANTITY,
+  shoppingLines,
+  type Category,
+  type Product,
+  type ShoppingItem,
+  type ShoppingMark,
+  type Sort,
+  type State,
+} from '../model';
 import type { PrivateReserveCache } from '../storage';
 import { stagePhoto, clearPhotoDrafts } from '../photos';
 
@@ -47,40 +57,50 @@ export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
     sortOrder: c.sort_order,
   }));
   const byId = new Map(categories.map((c) => [c.id, c]));
+  const marks: ShoppingMark[] = (snapshot.marks ?? []).map((m) => ({
+    productId: m.product_id,
+    checked: m.checked,
+    dismissed: m.dismissed,
+    offset: m.quantity_offset,
+  }));
+  const products: Product[] = snapshot.products.map((p) => ({
+    id: p.id,
+    name: p.name,
+    barcode: p.barcode ?? undefined,
+    brand: p.brand ?? undefined,
+    size: p.size ?? undefined,
+    unit: p.unit ?? undefined,
+    category: (p.category_id && byId.get(p.category_id)) || undefined,
+    quantity: p.quantity,
+    minimum: p.minimum ?? undefined,
+    target: p.target ?? undefined,
+    updatedAt: p.updated_at,
+    privatePhotoPath: p.photo_path ?? undefined,
+    privatePhotoVersion: p.photo_version ?? 0,
+    external: p.off_barcode
+      ? {
+          provider: 'open-food-facts',
+          barcode: p.off_barcode,
+          imageUrl: p.off_image_url ?? undefined,
+        }
+      : undefined,
+  }));
+  const items: ShoppingItem[] = snapshot.shopping.map((i) => ({
+    id: i.id,
+    productId: i.product_id ?? undefined,
+    category: (i.category_id && byId.get(i.category_id)) || undefined,
+    name: i.name,
+    quantity: i.quantity,
+    checked: i.checked,
+  }));
   return {
     version: 1,
     revision: snapshot.reserve.revision,
     sort,
     categories,
-    products: snapshot.products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      barcode: p.barcode ?? undefined,
-      brand: p.brand ?? undefined,
-      size: p.size ?? undefined,
-      unit: p.unit ?? undefined,
-      category: (p.category_id && byId.get(p.category_id)) || undefined,
-      quantity: p.quantity,
-      minimum: p.minimum ?? undefined,
-      updatedAt: p.updated_at,
-      privatePhotoPath: p.photo_path ?? undefined,
-      privatePhotoVersion: p.photo_version ?? 0,
-      external: p.off_barcode
-        ? {
-            provider: 'open-food-facts',
-            barcode: p.off_barcode,
-            imageUrl: p.off_image_url ?? undefined,
-          }
-        : undefined,
-    })),
-    shopping: snapshot.shopping.map((i) => ({
-      id: i.id,
-      productId: i.product_id ?? undefined,
-      category: (i.category_id && byId.get(i.category_id)) || undefined,
-      name: i.name,
-      quantity: i.quantity,
-      checked: i.checked,
-    })),
+    products,
+    marks,
+    shopping: shoppingLines(products, marks, items),
   };
 }
 export function clearPrivateIntents(storage: Storage) {
@@ -492,6 +512,7 @@ export class SharedPantryStore {
       unit: product.size ? (product.unit ?? null) : null,
       category_id: product.category?.id ?? null,
       minimum: product.minimum ?? null,
+      target: product.minimum === undefined ? null : (product.target ?? null),
       // Omit new fields for legacy/manual products: compatible with phase 3 Cloud until approval.
       ...(product.external
         ? {
@@ -545,24 +566,31 @@ export class SharedPantryStore {
       'Article ajouté aux courses.',
     );
   }
+  /** A computed line (auto:<product>) is checked or corrected through its mark. */
   updateShopping(id: string, patch: { checked?: boolean; quantity?: number }) {
+    const product = autoLineProduct(id);
     return this.mutate(
-      [{ action: 'update_shopping', payload: { shopping_id: id, ...patch } }],
+      [
+        product
+          ? { action: 'mark_shopping', payload: { product_id: product, ...patch } }
+          : { action: 'update_shopping', payload: { shopping_id: id, ...patch } },
+      ],
       'Courses mises à jour.',
     );
   }
+  /** Removing a computed line dismisses it until the stock comes back up. */
   deleteShopping(id: string) {
+    const product = autoLineProduct(id);
     return this.mutate(
-      [{ action: 'delete_shopping', payload: { shopping_id: id } }],
+      [
+        product
+          ? { action: 'mark_shopping', payload: { product_id: product, dismissed: true } }
+          : { action: 'delete_shopping', payload: { shopping_id: id } },
+      ],
       'Article supprimé.',
     );
   }
   clearChecked() {
-    return this.mutate(
-      (this.view.snapshot?.shopping ?? [])
-        .filter((i) => i.checked)
-        .map((i) => ({ action: 'delete_shopping' as const, payload: { shopping_id: i.id } })),
-      'Articles cochés retirés.',
-    );
+    return this.mutate([{ action: 'clear_checked', payload: {} }], 'Articles cochés retirés.');
   }
 }

@@ -103,6 +103,7 @@ it('does not recreate or rescan a product when retrying a refused photo after ea
     products: [],
     members: [],
     categories: [],
+    marks: [],
     shopping: [],
   };
   let refuse = true;
@@ -130,6 +131,7 @@ it('does not recreate or rescan a product when retrying a refused photo after ea
           updated_at: '',
           quantity: 0,
           minimum: null,
+          target: null,
           stock_version: 1,
         });
       return { revision: snapshot.reserve.revision, product_id: 'p' };
@@ -178,6 +180,7 @@ it('journals only the photo intention, preserves its UUID on uncertainty and cle
     products: [],
     members: [],
     categories: [],
+    marks: [],
     shopping: [],
   };
   const execute = vi

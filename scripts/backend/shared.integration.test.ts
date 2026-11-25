@@ -195,20 +195,27 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(0);
     await b.refresh();
     expect(b.getSnapshot().snapshot?.products[0].quantity).toBe(0);
+    // In alert (0 < 3) without a manual line: adding by hand corrects the automatic line.
     expect(await a.addShopping(product.name, 5, product.id)).toBe(true);
+    expect(a.getSnapshot().snapshot?.shopping).toHaveLength(0);
+    expect(a.getSnapshot().snapshot?.marks[0]).toMatchObject({
+      product_id: product.id,
+      quantity_offset: 5,
+    });
     expect(await a.scanProduct(product.id, 1)).toBe(true);
+    expect(a.getSnapshot().snapshot?.marks).toHaveLength(1);
     for (let i = 0; i < 4; i++) expect(await a.adjustScan(1)).toBe(true);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(5);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(0);
-    expect(a.getSnapshot().snapshot?.shopping[0].checked).toBe(true);
+    expect(a.getSnapshot().snapshot?.marks, 'Back above the threshold: marks erased').toHaveLength(
+      0,
+    );
     await a.adjustScan(-1);
     await a.adjustScan(-1);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(3);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(2);
     expect(await a.undoScan()).toBe(true);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(0);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(5);
-    console.log('PASS scanner +1 → 5 → 3 → undo, atomic stock and shopping compensation.');
+    expect(a.getSnapshot().snapshot?.shopping).toHaveLength(0);
+    console.log('PASS scanner +1 → 5 → 3 → undo; the automatic line follows the stock.');
     await b.refresh();
     expect(
       (await Promise.all([a.changeStock(product, 1), b.changeStock(product, 1)])).every(Boolean),
@@ -216,7 +223,7 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     await Promise.all([a.refresh(), b.refresh()]);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(2);
     expect(b.getSnapshot().snapshot?.products[0].quantity).toBe(2);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(5);
+    expect(a.getSnapshot().snapshot?.shopping).toHaveLength(0);
     expect(await a.scanProduct(product.id, -1)).toBe(true);
     expect(a.getSnapshot().scan?.limit).toBe(2);
     expect(await a.adjustScan(1)).toBe(true);
@@ -322,7 +329,8 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
       expect(a.getSnapshot().snapshot?.products.find((p) => p.id === entry.id)?.quantity).toBe(1);
       expect(
         b.getSnapshot().snapshot?.shopping.find((p) => p.product_id === entry.id)?.quantity,
-      ).toBe(4);
+        'Scans never change manual shopping',
+      ).toBe(5);
     }
     // >20 deliberate known scans/minute without a provider or shared OFF claim.
     for (let index = 0; index < 24; index++)
@@ -381,11 +389,12 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     console.log(
       'PASS HTTP 409/code 40001 is fast and atomic; the client rejects stale undo, clears pending and scans again.',
     );
-    const linked = c.getSnapshot().snapshot!.shopping[0];
+    await c.refresh();
+    const linked = c.getSnapshot().snapshot!.shopping.find((i) => i.product_id)!;
     expect(await c.updateShopping(linked.id, { checked: true })).toBe(true);
     expect(await c.updateShopping(linked.id, { checked: false })).toBe(true);
     expect(await c.addShopping('Article libre', 2)).toBe(true);
-    expect(await c.deleteProduct(product.id)).toBe(true);
+    expect(await c.deleteProduct(linked.product_id!)).toBe(true);
     expect(
       c.getSnapshot().snapshot?.shopping.find((i) => i.id === linked.id)?.product_id,
     ).toBeNull();

@@ -320,6 +320,38 @@ test('another member’s committed change prevents stale scan adjustment and com
           id,
         ])
       ).rows[0].quantity,
-      4,
+      5,
+      'Scans never change manual shopping',
     );
+  }));
+test('put-away racing with a scan applies both movements in two serialized revisions', async () =>
+  fixture(async (ctx) => {
+    const id = await product(ctx, 1);
+    await rpc(ctx.a, ctx.reserve, 'update_product', { product_id: id, minimum: 4 });
+    await rpc(ctx.a, ctx.reserve, 'mark_shopping', { product_id: id, checked: true });
+    const before = Number(
+      (await ctx.admin.query('select revision from public.reserves where id=$1', [ctx.reserve]))
+        .rows[0].revision,
+    );
+    const result = await blockedPair(
+      ctx.admin,
+      ctx.a,
+      ctx.b,
+      () =>
+        rpc(ctx.a, ctx.reserve, 'put_away', {
+          entries: [{ product_id: id, quantity: 3 }],
+          marks: [id],
+        }),
+      () => rpc(ctx.b, ctx.reserve, 'scan', { product_id: id, delta: 1 }),
+    );
+    assert.equal(result.a.revision, before + 1);
+    assert.equal(result.b.value?.revision, before + 2, 'The scan waited and came second');
+    assert.equal(result.b.value.stock, 5);
+    const state = (
+      await ctx.admin.query(
+        'select s.quantity, (select count(*)::int from public.shopping_marks m where m.product_id=s.product_id) as marks from public.product_stock s where s.product_id=$1',
+        [id],
+      )
+    ).rows[0];
+    assert.deepEqual(state, { quantity: 5, marks: 0 });
   }));

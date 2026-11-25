@@ -73,7 +73,8 @@ export class SupabaseBackend implements ReserveBackend {
       !Array.isArray(row.products) ||
       !Array.isArray(row.shopping) ||
       !Array.isArray(row.members) ||
-      !Array.isArray(row.categories)
+      !Array.isArray(row.categories) ||
+      !Array.isArray(row.marks)
     )
       throw new BackendError('Réserve illisible. Actualisez pour réessayer.', 'unavailable');
     const categoryIds = new Set<string>();
@@ -119,6 +120,15 @@ export class SupabaseBackend implements ReserveBackend {
       row.shopping.some((value) => {
         const item = object(value);
         return typeof item.checked !== 'boolean' || !knownCategory(item.category_id ?? null);
+      }) ||
+      row.marks.some((value) => {
+        const mark = object(value);
+        return (
+          typeof mark.product_id !== 'string' ||
+          typeof mark.checked !== 'boolean' ||
+          typeof mark.dismissed !== 'boolean' ||
+          !Number.isSafeInteger(mark.quantity_offset)
+        );
       }) ||
       row.members.some((value) => {
         const item = object(value);

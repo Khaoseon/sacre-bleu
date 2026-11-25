@@ -13,11 +13,15 @@ export type CatalogRow = Omit<Tables<'products'>, 'unit' | 'photo_version'> & {
 export type CategoryRow = Tables<'categories'>;
 export type StockRow = Tables<'product_stock'>;
 export type ShoppingRow = Tables<'shopping_items'>;
+export type MarkRow = Tables<'shopping_marks'>;
 export interface ReserveSnapshot {
   reserve: ReserveRow;
   members: MemberRow[];
   categories: CategoryRow[];
-  products: (CatalogRow & Pick<StockRow, 'quantity' | 'minimum'> & { stock_version: number })[];
+  products: (CatalogRow &
+    Pick<StockRow, 'quantity' | 'minimum' | 'target'> & { stock_version: number })[];
+  /** State of automatic lines; the lines themselves are computed (model.shoppingLines). */
+  marks: MarkRow[];
   shopping: ShoppingRow[];
 }
 export type ProductFields = Pick<
@@ -31,7 +35,7 @@ export type ProductFields = Pick<
   | 'photo_path'
   | 'off_barcode'
   | 'off_image_url'
-> & { minimum: number | null };
+> & { minimum: number | null; target?: number | null };
 export type ReserveCommand =
   | {
       action: 'photo';
@@ -71,6 +75,20 @@ export type ReserveCommand =
       };
     }
   | { action: 'delete_shopping'; payload: { shopping_id: UUID } }
+  | {
+      action: 'mark_shopping';
+      payload: { product_id: UUID; checked?: boolean; dismissed?: boolean; quantity?: number };
+    }
+  | { action: 'clear_checked'; payload: Record<string, never> }
+  | { action: 'stock_batch'; payload: { deltas: { product_id: UUID; delta: number }[] } }
+  | {
+      action: 'put_away';
+      payload: {
+        entries?: { product_id: UUID; quantity: number }[];
+        items?: UUID[];
+        marks?: UUID[];
+      };
+    }
   | { action: 'create_category'; payload: { id?: UUID; name: string; icon?: string } }
   | {
       action: 'update_category';
@@ -89,6 +107,8 @@ export interface ReceiptChanges {
   products: ReserveSnapshot['products'];
   shopping: ShoppingRow[];
   categories?: CategoryRow[];
+  /** For every product in products: its mark, or no entry when it has none any more. */
+  marks?: MarkRow[];
   removed: { products: UUID[]; shopping: UUID[]; categories?: UUID[] };
 }
 export interface MutationReceipt {

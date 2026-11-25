@@ -143,12 +143,12 @@ try {
     assert.equal((await data()).shopping.find((i) => i.productId === 'thon').checked, true);
     await tuna.getByRole('checkbox').click();
     assert.equal((await data()).shopping.find((i) => i.productId === 'thon').checked, false);
-    // Re-added linked shopping still participates in a subsequent positive scan.
+    // Scans never change manual shopping (phase 1 of the redesign).
     await nav.locator('button').nth(1).click();
     await page.locator('.manual-code summary').click();
     await page.locator('#barcode').fill('3019081234567');
     await page.getByRole('button', { name: 'Valider', exact: true }).click();
-    assert.equal((await data()).shopping.find((i) => i.productId === 'thon').quantity, 1);
+    assert.equal((await data()).shopping.find((i) => i.productId === 'thon').quantity, 2);
     assert.equal((await data()).products.find((p) => p.id === 'thon').quantity, 1);
     await nav.locator('button').nth(2).click();
     await page.clock.install();

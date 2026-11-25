@@ -18,6 +18,7 @@ const state: State = {
   revision: 5,
   sort: 'name',
   categories: [],
+  marks: [],
   products: [{ id: 'product', name: 'Riz', quantity: 7, updatedAt: '' }],
   shopping: [{ id: 'other', name: 'Autre', quantity: 2, checked: false }],
 };
@@ -80,6 +81,7 @@ describe('shared re-add uses the existing atomic addition and idempotent intenti
       },
       members: [],
       categories: [],
+      marks: [],
       products: [],
       shopping: [],
     };

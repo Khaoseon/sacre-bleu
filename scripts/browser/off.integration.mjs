@@ -47,7 +47,7 @@ try {
     const state = () => page.evaluate(() => window.fixture.state());
     await scan('4006381333931');
     await page.waitForFunction(() => window.fixture.state().products[0].quantity === 3);
-    assert.equal((await state()).shopping[0].quantity, 4);
+    assert.equal((await state()).shopping[0].quantity, 5, 'Scans never change manual shopping');
     assert.equal(await page.evaluate(() => window.calls.length), 0);
     await page.getByRole('button', { name: 'Annuler la dernière opération', exact: true }).click();
     assert.equal((await state()).products[0].quantity, 2);
