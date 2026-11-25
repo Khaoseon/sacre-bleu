@@ -1,6 +1,6 @@
 # Backup and recovery operations
 
-Two separate scopes exist. User JSON backup is the normal inventory recovery route; administrative archives also contain identity data and protected journals. Use [INSTALL.md](INSTALL.md) for new instances, [PHASE5.md](PHASE5.md) for the JSON contract. The [French administrative record](history/BACKUP_FR.md) and [encrypted-archive audit](SAUVEGARDE_CHIFFREE.md) are historical evidence, not commands to replay on the original project.
+Two separate scopes exist. User JSON backup is the normal inventory recovery route ([OFFLINE.md](OFFLINE.md)); administrative archives also contain identity data and protected journals. This tooling stays until the phase 1 migration has been rehearsed locally ([refonte/DECISIONS.md](refonte/DECISIONS.md)).
 
 ## Choose the scope
 

@@ -1,6 +1,6 @@
 # Backend contracts
 
-Current architecture and invariants, consolidated from the [French backend record](history/BACKEND_FR.md). Eight SQL migrations in `supabase/migrations/` are the executable schema; generated TypeScript describes structure, not permissions. [INSTALL.md](INSTALL.md) governs fresh setup; historical Cloud reports do not.
+Current architecture and invariants. Eight SQL migrations in `supabase/migrations/` are the executable schema; generated TypeScript describes structure, not permissions. Phase 1 of the redesign will consolidate them (see [refonte/AUDIT.md](refonte/AUDIT.md), DT-4 and P12).
 
 ## Data and authorization
 
@@ -53,7 +53,7 @@ Metadata/manual shopping changes are partial writes with the last explicitly sub
 
 Only the owner invites. A 256-bit random secret is stored as a SHA-256 hash, expires in 24 hours and is consumable only by the confirmed matching email. Reserve/invitation locking prevents a third member or double consumption. New invitations revoke older usable links. The secret is returned on first creation only; replay returns metadata with a null token. If that first response is lost, a newly identified invitation is needed.
 
-The UI removes the invitation fragment immediately after consuming it in memory. No invitation email is sent by the RPC. Do not persist/log fragments or conflate business invitations with Supabase Dashboard account invitations. Production bootstrap/provisioning and unsupported recovery flows are described in [INSTALL.md](INSTALL.md).
+The UI removes the invitation fragment immediately after consuming it in memory. No invitation email is sent by the RPC. Do not persist/log fragments or conflate business invitations with Supabase Dashboard account invitations.
 
 ## Private product photos (V1.1 7B-D)
 
@@ -63,8 +63,8 @@ The eighth migration adds a product photo version, private bounded JPEG rows and
 
 - `Root.tsx`: Auth, active data source and sharing; `backend/auth.ts` and `links.ts`: session/link handling.
 - `backend/store.ts` and `usePantry.ts`: confirmed snapshots, bounded requests, recovery and visible-page polling.
-- `model.ts` and `storage.ts`: pure rules/backup validation and account/project-scoped browser persistence.
-- `supabase/migrations/`: eight ordered migrations, ending in private product photos. No demo seeds.
+- `model.ts`: pure rules and backup validation; `storage.ts`: portable JSON export and the account/project-scoped offline copy.
+- `supabase/migrations/`: eight ordered migrations, ending in private product photos. No seed data.
 - `supabase/tests/database/`: pgTAP authorization, grants, constraints, rollback, provider budget and restore assertions.
 - `scripts/backend/concurrency.integration.mjs`: overlapping real connections, observed lock contention, retries/corrections/restore races.
 - Auth/API and shared SDK tests cover identities, outsiders and mail confirmation; the historical API fixture confirms accounts through SQL, while the shared test exercises Mailpit delivery.

@@ -1,6 +1,6 @@
 # Camera scanner
 
-Current behavior; the [French phase-3 record](history/SCANNER_FR.md) preserves the original library comparison and device evidence. [TESTING.md](TESTING.md) separates implemented behavior from physical acceptance.
+Current behavior, before the continuous-session redesign of phase 3 ([refonte/DECISIONS.md](refonte/DECISIONS.md)). [TESTING.md](TESTING.md) separates automated checks from device acceptance.
 
 ## Decoder and lifecycle
 

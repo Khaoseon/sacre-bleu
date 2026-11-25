@@ -1,6 +1,6 @@
 # Offline access, user backup and restore
 
-Current user-facing recovery contract. The [French phase-5 record](history/PHASE5_FR.md) retains the full original example and delivery context. Administrative backups including Auth are separate: [BACKUP.md](BACKUP.md).
+Current user-facing recovery contract. Administrative backups including Auth are separate: [BACKUP.md](BACKUP.md). Whether JSON restore stays, is simplified or goes is decided in phase 1.
 
 ## Private read-only copy
 
@@ -44,6 +44,6 @@ The pending payload is private material in the tab recovery journal and protecte
 
 Consult your provider's current Dashboard/notifications and [pause guidance](https://supabase.com/docs/guides/platform/free-project-pausing); historical free-tier deadlines are not guarantees. Keep exports outside Supabase. There is no keepalive automation.
 
-During an outage, consult/export the dated copy if needed. If the provider offers Resume, reactivate, wait for Auth/API, sign in and refresh. Do not overwrite an intact resumed project with an older file. If the project is lost, use [INSTALL.md](INSTALL.md) for a new owned project, migrations, exact origins, new confirmed accounts and an empty reserve. Then restore through the owner's normal preview/confirmation flow and invite the second member. Do not reuse old Auth UUIDs or browser sessions blindly.
+During an outage, consult/export the dated copy if needed. If the provider offers Resume, reactivate, wait for Auth/API, sign in and refresh. Do not overwrite an intact resumed project with an older file. If the project is lost, create a new project, apply the migrations, set the exact origins, create new confirmed accounts and an empty reserve. Then restore through the owner's normal preview/confirmation flow and invite the second member. Do not reuse old Auth UUIDs or browser sessions blindly.
 
-Local automated recovery validates synthetic replacement and rollback, not a real hosted disaster recovery or complete physical-device acceptance. Historical delivery evidence: [HANDOFF_5.md](HANDOFF_5.md).
+Local automated recovery validates synthetic replacement and rollback, not a real hosted disaster recovery or complete physical-device acceptance.
