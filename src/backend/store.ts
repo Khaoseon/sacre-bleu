@@ -469,6 +469,11 @@ export class SharedPantryStore {
   }
   async saveProduct(product: Product, existing: boolean, fromScan = false, mode: 1 | -1 = 1) {
     if (!this.writable) return false;
+    // Same rule as the database check, reported before any request.
+    if (!product.name.trim()) {
+      this.publish({ error: 'Donnez un nom au produit.', notice: '' });
+      return false;
+    }
     // Retrying a form after a rejected photo must not recreate or rescan the
     // product whose earlier metadata/scan steps have already committed.
     existing = existing || !!this.view.snapshot?.products.some((p) => p.id === product.id);

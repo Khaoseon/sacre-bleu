@@ -388,15 +388,24 @@ describe('shared store: confirmation and idempotent recovery', () => {
     expect(f.store.getSnapshot().snapshot).toBeNull();
     expect(listener).not.toHaveBeenCalled();
   });
+  it('refuses a blank product name before any request', async () => {
+    const f = setup();
+    await f.store.refresh();
+    const product = { id: 'p', name: '  ', quantity: 0, updatedAt: '' };
+    expect(await f.store.saveProduct(product, false)).toBe(false);
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.store.getSnapshot().error).toBe('Donnez un nom au produit.');
+    expect(f.store.writable).toBe(true);
+  });
   it('coalesces simultaneous refreshes', async () => {
     const f = setup();
     await Promise.all([f.store.refresh(), f.store.refresh(), f.store.refresh()]);
     expect(f.getSnapshot).toHaveBeenCalledTimes(1);
   });
-  it('removes private retry intents at sign-out without touching demo, theme or sort', () => {
+  it('removes private retry intents at sign-out without touching theme or sort', () => {
     const entries: Record<string, unknown> = {
       [PENDING_PREFIX + 'u:r']: '{}',
-      'app-reserve.local.v1': 'demo',
+      'app-reserve.language.v1': 'en',
       'app-reserve.theme.v1': 'dark',
       'app-reserve.sort.v1': 'recent',
     };
@@ -405,7 +414,7 @@ describe('shared store: confirmation and idempotent recovery', () => {
     };
     clearPrivateIntents(entries as unknown as Storage);
     expect(entries[PENDING_PREFIX + 'u:r']).toBeUndefined();
-    expect(entries['app-reserve.local.v1']).toBe('demo');
+    expect(entries['app-reserve.language.v1']).toBe('en');
     expect(entries['app-reserve.theme.v1']).toBe('dark');
     expect(entries['app-reserve.sort.v1']).toBe('recent');
   });
