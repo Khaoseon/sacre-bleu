@@ -43,12 +43,9 @@ try {
       await page.locator('#barcode').fill(code);
       await page.getByRole('button', { name: 'Valider', exact: true }).click();
     };
-    const state = () =>
-      page.evaluate(() => JSON.parse(localStorage.getItem('app-reserve.local.v1')));
+    const state = () => page.evaluate(() => window.fixture.state());
     await scan('4006381333931');
-    await page.waitForFunction(
-      () => JSON.parse(localStorage.getItem('app-reserve.local.v1')).products[0].quantity === 3,
-    );
+    await page.waitForFunction(() => window.fixture.state().products[0].quantity === 3);
     assert.equal((await state()).shopping[0].quantity, 4);
     assert.equal(await page.evaluate(() => window.calls.length), 0);
     await page.getByRole('button', { name: 'Annuler la dernière opération', exact: true }).click();
@@ -69,9 +66,7 @@ try {
     await page.locator('input[name="size"]').fill('500');
     await page.locator('input[name="quantity"]').fill('3');
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-    await page.waitForFunction(
-      () => JSON.parse(localStorage.getItem('app-reserve.local.v1')).products.length === 2,
-    );
+    await page.waitForFunction(() => window.fixture.state().products.length === 2);
     let saved = (await state()).products.find((p) => p.barcode === '3017620422003');
     assert.equal(saved.name, 'Nom corrigé');
     assert.equal(saved.brand, 'Ma marque');
@@ -81,9 +76,7 @@ try {
     await page.getByRole('button', { name: 'Scanner à nouveau', exact: true }).click();
     await page.waitForFunction(
       () =>
-        JSON.parse(localStorage.getItem('app-reserve.local.v1')).products.find(
-          (p) => p.barcode === '3017620422003',
-        ).quantity === 4,
+        window.fixture.state().products.find((p) => p.barcode === '3017620422003').quantity === 4,
     );
     assert.equal(await page.evaluate(() => window.calls.length), 1);
     await scan('00001234');

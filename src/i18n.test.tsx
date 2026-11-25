@@ -200,12 +200,36 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
     );
     expect(scanner).toContain(language === 'en' ? 'Enable camera' : 'Activer la caméra');
     expect(renderToStaticMarkup(<LookupIndicator />)).toContain(
-      language === 'en' ? 'OFF · disabled in demo' : 'OFF · désactivé dans la démonstration',
+      language === 'en' ? 'OFF · lookup not configured' : 'OFF · recherche non configurée',
     );
   });
-  it('renders inventory and retains stored data identifiers and user content', () => {
+  it('renders inventory and retains stored data identifiers and user content', async () => {
     choose(language);
-    const html = renderToStaticMarkup(<App theme={theme} />);
+    const empty: ReserveSnapshot = {
+      reserve: {
+        id: 'r',
+        name: 'Ma réserve',
+        owner_id: 'u',
+        revision: 1,
+        created_at: '',
+        updated_at: '',
+      },
+      members: [],
+      products: [],
+      shopping: [],
+    };
+    const store = new SharedPantryStore(
+      { getSnapshot: async () => empty } as unknown as ReserveBackend,
+      'u',
+      'r',
+      { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      () => true,
+    );
+    await store.refresh();
+    const html = renderToStaticMarkup(
+      <App theme={theme} shared={{ store, view: store.getSnapshot() }} />,
+    );
+    expect(html).toContain('Ma réserve');
     expect(html).toContain(language === 'en' ? 'Your stock' : 'Votre stock');
     expect(html).toContain(language === 'en' ? 'Search for a product' : 'Rechercher un produit');
     const state: State = { version: 1, revision: 0, sort: 'name', products: [], shopping: [] };

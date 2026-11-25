@@ -45,12 +45,10 @@ function Gate({
   title,
   children,
   theme,
-  onDemo,
 }: {
   title: string;
   children: ReactNode;
   theme: ThemeController;
-  onDemo?: () => void;
 }) {
   const [settings, setSettings] = useState(false);
   return (
@@ -76,11 +74,6 @@ function Gate({
         </header>
         <h1>{title}</h1>
         {children}
-        {onDemo && (
-          <button className="text-button demo-entry" onClick={onDemo}>
-            {t('Essayer la démonstration sur cet appareil')}
-          </button>
-        )}
       </section>
       {settings && (
         <Modal title={t('Paramètres')} close={() => setSettings(false)}>
@@ -95,13 +88,11 @@ function Gate({
 }
 function AuthForm({
   invitation,
-  onDemo,
   theme,
   linkError,
   onConnected,
 }: {
   invitation?: Invitation;
-  onDemo: () => void;
   theme: ThemeController;
   linkError?: string;
   onConnected: () => Promise<void>;
@@ -120,11 +111,7 @@ function AuthForm({
         : null,
   );
   return (
-    <Gate
-      title={signup ? t('Créer votre compte.') : t('Votre réserve, à deux.')}
-      theme={theme}
-      onDemo={onDemo}
-    >
+    <Gate title={signup ? t('Créer votre compte.') : t('Votre réserve, à deux.')} theme={theme}>
       <p>
         {invitation
           ? t('Connectez-vous avec l’adresse invitée pour rejoindre la réserve.')
@@ -726,7 +713,6 @@ function SharedScope({
 export default function Root() {
   useLanguage();
   const theme = useThemePreference();
-  const [demo, setDemo] = useState(false);
   const [session, setSession] = useState<Session | null | undefined>(() => {
     if (!client) return null;
     return cachedOfflineSession() ?? undefined;
@@ -749,10 +735,7 @@ export default function Root() {
     const update = () => {
       const next = consumeLink(location, history);
       setIncoming(next);
-      if (next.invitation) {
-        setDemo(false);
-        setReserveId(null);
-      }
+      if (next.invitation) setReserveId(null);
     };
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
@@ -862,7 +845,6 @@ export default function Root() {
     }
     void auth?.signOut();
   }
-  if (demo) return <App theme={theme} onExitDemo={() => setDemo(false)} />;
   if (incoming.error || confirmationError)
     return (
       <Gate title={t('Lien indisponible.')} theme={theme}>
@@ -894,7 +876,6 @@ export default function Root() {
         invitation={incoming.invitation}
         linkError={privacyError || incoming.error || confirmationError}
         theme={theme}
-        onDemo={() => setDemo(true)}
         onConnected={async () => {
           if (!signedOutLocally.current) return;
           const { data, error } = await client!.auth.getSession();

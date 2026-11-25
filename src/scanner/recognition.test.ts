@@ -5,7 +5,7 @@ import {
   ScanRecognition,
   validCameraBarcode,
 } from '../model';
-import { demo } from '../demo';
+import { sampleState } from '../testing/sampleState';
 
 const a = '4006381333931';
 const b = '96385074';
@@ -34,7 +34,7 @@ describe('validation caméra', () => {
     expect(validCameraBarcode(code)).toBe(false);
   });
   it('retrouve UPC-A et EAN-13 équivalents sans réécrire les zéros du catalogue', () => {
-    const product = { ...demo().products[0], barcode: '0036000291452' };
+    const product = { ...sampleState().products[0], barcode: '0036000291452' };
     expect(findProductByBarcode([product], '036000291452')).toBe(product);
     expect(product.barcode).toBe('0036000291452');
     expect(barcodeIdentity('0036000291452')).toBe('0036000291452');

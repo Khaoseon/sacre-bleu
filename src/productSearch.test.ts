@@ -1,14 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductSearch } from './productSearch';
 import type { LookupResult } from './productInfo';
-import { demo } from './demo';
+import { sampleState } from './testing/sampleState';
 import { saveProduct } from './model';
 
 afterEach(() => vi.useRealTimers());
 describe('catalogue priority and lifecycle of product recognition', () => {
   it('returns known catalogue products synchronously without any provider call', () => {
     const lookup = vi.fn();
-    const p = { ...demo().products[0], barcode: '0036000291452', name: 'Mon nom personnalisé' };
+    const p = {
+      ...sampleState().products[0],
+      barcode: '0036000291452',
+      name: 'Mon nom personnalisé',
+    };
     expect(new ProductSearch({ lookup }).start([p], '036000291452')).toEqual({
       status: 'known',
       product: p,
@@ -90,7 +94,7 @@ describe('catalogue priority and lifecycle of product recognition', () => {
     if (first.status !== 'loading') throw new Error();
     await first.result;
     const state = saveProduct(
-      { ...demo(), products: [], shopping: [] },
+      { ...sampleState(), products: [], shopping: [] },
       {
         id: 'p',
         barcode: '00001234',

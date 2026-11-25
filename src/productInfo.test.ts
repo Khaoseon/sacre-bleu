@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { imageUrl, parseLookupResult, parseOffProduct, parsePackage } from './productInfo';
 import { ProductForm, ProductImage } from './components';
-import { demo } from './demo';
-import { parseState } from './storage';
+import { sampleState } from './testing/sampleState';
 
 const code = '3017620422003';
 export const publicImage =
@@ -134,7 +133,7 @@ describe('metadata supplied by Open Food Facts', () => {
   });
   it('uses a placeholder without a usable image and persists provenance separately from local photos', () => {
     const p = {
-      ...demo().products[0],
+      ...sampleState().products[0],
       external: { provider: 'open-food-facts' as const, barcode: code, imageUrl: publicImage },
     };
     expect(
@@ -142,15 +141,5 @@ describe('metadata supplied by Open Food Facts', () => {
         createElement(ProductImage, { product: { ...p, external: undefined, photo: undefined } }),
       ),
     ).not.toContain('<img');
-    const stored = parseState(JSON.stringify({ ...demo(), products: [p], shopping: [] }));
-    expect(stored.products[0].external).toEqual(p.external);
-    expect(() =>
-      parseState(
-        JSON.stringify({
-          ...stored,
-          products: [{ ...p, external: { ...p.external, imageUrl: 'https://evil.test/a.jpg' } }],
-        }),
-      ),
-    ).toThrow();
   });
 });

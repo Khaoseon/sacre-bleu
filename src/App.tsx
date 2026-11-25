@@ -1,4 +1,4 @@
-import { deferred, type DisplayMessage } from './i18n';
+import type { DisplayMessage } from './i18n';
 import {
   t,
   message,
@@ -26,12 +26,10 @@ import {
   Rows3,
   Grid2X2,
   ArrowDownUp,
-  ArrowLeft,
   ArrowRight,
   Check,
   CheckCheck,
   CircleHelp,
-  Download,
   Leaf,
   Minus,
   Package,
@@ -47,26 +45,13 @@ import {
   X,
 } from 'lucide-react';
 import {
-  addShopping,
-  adjustScan,
   categories,
-  changeStock,
-  deleteProduct,
-  saveProduct,
   selectProducts,
-  scanQuantityLimit,
-  startScan,
-  StaleOperationError,
   suggestions,
-  relistShopping,
-  undoOperation,
   ScanRecognition,
   type Product,
   type State,
-  type ScanOperation,
 } from './model';
-import { demo } from './demo';
-import { load, persist, STORAGE_KEY } from './storage';
 import { AppearanceSettings, type ThemeController } from './AppearanceSettings';
 import { AppInformation } from './AppInformation';
 import { snapshotState, type SharedPantryStore, type SharedView } from './backend/store';
@@ -78,36 +63,18 @@ import { useUpdateBlocker } from './AppUpdates';
 import { LookupIndicator } from './LookupIndicator';
 import { Shopping, Replenishment } from './Shopping';
 
-function initial() {
-  try {
-    return { state: load(), error: '' };
-  } catch {
-    return {
-      state: demo(),
-      error:
-        'La sauvegarde locale ne peut pas être lue. Vos données n’ont pas été remplacées. Exportez-les avant de réinitialiser.',
-    };
-  }
-}
-
 export default function App({
   theme,
   shared,
   accountSettings,
-  onExitDemo,
   productProvider,
 }: {
   theme: ThemeController;
-  shared?: { store: SharedPantryStore; view: SharedView };
+  shared: { store: SharedPantryStore; view: SharedView };
   accountSettings?: ReactNode;
-  onExitDemo?: () => void;
   productProvider?: ProductProvider;
 }) {
   useLanguage();
-  const [boot] = useState(() =>
-    shared ? { state: snapshotState(shared.view.snapshot!, 'name'), error: '' } : initial(),
-  );
-  const [localState, setState] = useState(boot.state);
   const [sort, setSort] = useState<State['sort']>(() => {
     try {
       return localStorage.getItem('app-reserve.sort.v1') === 'recent' ? 'recent' : 'name';
@@ -115,11 +82,10 @@ export default function App({
       return 'name';
     }
   });
-  const state = shared ? snapshotState(shared.view.snapshot!, sort) : localState;
+  const state = snapshotState(shared.view.snapshot!, sort);
   const current = useRef(state);
-  if (shared) current.current = state;
-  const locked = !!shared && !shared.store.writable;
-  const [bootError, setBootError] = useState(boot.error);
+  current.current = state;
+  const locked = !shared.store.writable;
   const [page, setPage] = useState<Page>('stock');
   const [layout, setLayout] = useState<'shelf' | 'compact'>('shelf');
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -158,7 +124,6 @@ export default function App({
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [settings, setSettings] = useState(false);
   const [cameraSettingsTarget, setCameraSettingsTarget] = useState<HTMLDivElement | null>(null);
-  const [resetting, setResetting] = useState(false);
   const [feedback, setFeedback] = useState<{ text: DisplayMessage; error?: boolean } | null>(null);
   const [feedbackHeld, setFeedbackHeld] = useState(false);
   useEffect(() => {
@@ -166,16 +131,10 @@ export default function App({
     const timer = window.setTimeout(() => setFeedback(null), 5000);
     return () => window.clearTimeout(timer);
   }, [feedback, feedbackHeld]);
-  const lastError = useRef('');
-  const [undo, setUndo] = useState<{ before: State; revision: number } | null>(null);
-  const [localScan, setLastScan] = useState<ScanOperation | null>(null);
-  const lastScan = shared ? shared.view.scan : localScan;
-  const scanContext = useRef<ScanOperation | null>(null);
-  const [localInvalidation, setScanInvalidation] = useState('');
-  const scanInvalidation = shared ? shared.view.scanInvalidation : localInvalidation;
+  const lastScan = shared.view.scan;
+  const scanInvalidation = shared.view.scanInvalidation;
   const [mode, setMode] = useState<1 | -1>(1);
   const [code, setCode] = useState('');
-  const [lastProductId, setLastProductId] = useState<string | null>(null);
   const [lastCode, setLastCode] = useState('');
   const lastRead = useRef({ code: '', time: 0 });
   const [recognition] = useState(() => new ScanRecognition());
@@ -199,9 +158,7 @@ export default function App({
       setAnnouncement(null);
       return;
     }
-    const product = state.products.find(
-      (p) => p.id === (shared ? shared.view.lastProductId : localScan?.productId),
-    );
+    const product = state.products.find((p) => p.id === shared.view.lastProductId);
     if (product)
       setAnnouncement({
         name: product.name,
@@ -229,12 +186,12 @@ export default function App({
   const input = useRef<HTMLInputElement>(null);
   const [shoppingName, setShoppingName] = useState('');
   const [replenishment, setReplenishment] = useState(false);
-  const [online, setOnline] = useState(navigator.onLine);
+  const [online] = useState(navigator.onLine);
   useUpdateBlocker(() => {
-    const view = shared?.store.getSnapshot();
-    if (scanInFlight.current || lookupInFlight.current || scanning || view?.busy || view?.pending)
+    const view = shared.store.getSnapshot();
+    if (scanInFlight.current || lookupInFlight.current || scanning || view.busy || view.pending)
       return 'Terminez ou vérifiez l’opération en cours avant d’actualiser.';
-    if (editor || detailId || deleting || resetting || replenishment)
+    if (editor || detailId || deleting || replenishment)
       return 'Terminez ou fermez le formulaire ouvert avant d’actualiser.';
     if (shoppingName) return 'Terminez ou effacez la saisie dans À acheter avant d’actualiser.';
     if (code) return 'Terminez ou effacez le code-barres saisi dans Scanner avant d’actualiser.';
@@ -255,10 +212,9 @@ export default function App({
       (page === 'shopping' && !!shoppingName) ||
       !!deleting ||
       settings ||
-      resetting ||
       scanning ||
-      !!shared?.view.busy ||
-      !!shared?.view.pending,
+      !!shared.view.busy ||
+      !!shared.view.pending,
   );
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -273,10 +229,9 @@ export default function App({
     measure();
     return () => observer.disconnect();
   }, []);
-  const canUndo = shared ? !!shared.view.scan : !!undo;
-  const completion = useRef(shared?.view.completed ?? 0);
+  const canUndo = !!shared.view.scan;
+  const completion = useRef(shared.view.completed);
   useEffect(() => {
-    if (!shared) return;
     const { view } = shared;
     if (view.busy) setFeedback(null);
     else if (view.error) setFeedback({ text: view.error, error: true });
@@ -305,112 +260,22 @@ export default function App({
       }
       if (view.completionLabel === 'Produit supprimé.') setDeleting(null);
     }
-  }, [shared?.view.error, shared?.view.notice, shared?.view.completed, shared?.view.busy]);
+  }, [shared.view.error, shared.view.notice, shared.view.completed, shared.view.busy]);
   useEffect(() => {
     // Restore the presentation latch before resolving an uncertain request, also after reload.
-    const pendingProduct = shared?.view.snapshot?.products.find(
+    const pendingProduct = shared.view.snapshot?.products.find(
       (product) => product.id === shared.view.pending?.productId,
     );
     if (pendingProduct?.barcode) recognition.hold(pendingProduct.barcode);
-  }, [shared?.view.pending, recognition]);
-  useEffect(() => {
-    if (shared) return;
-    const network = () => setOnline(navigator.onLine);
-    const sync = (e: StorageEvent) => {
-      if (e.key !== STORAGE_KEY && e.key !== null) return;
-      try {
-        const next = load();
-        current.current = next;
-        setState(next);
-        setUndo(null);
-        invalidateScan('Données modifiées dans un autre onglet. Scannez à nouveau pour ajuster.');
-        setBootError('');
-        setFeedback({ text: 'Données actualisées depuis un autre onglet.' });
-      } catch {
-        setUndo(null);
-        invalidateScan('Sauvegarde illisible : l’ajustement du dernier scan est désactivé.');
-        setBootError(
-          'La sauvegarde a changé et ne peut pas être lue. Rechargez ou exportez vos données.',
-        );
-      }
-    };
-    window.addEventListener('storage', sync);
-    window.addEventListener('online', network);
-    window.addEventListener('offline', network);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener('online', network);
-      window.removeEventListener('offline', network);
-    };
-  }, [shared?.store]);
+  }, [shared.view.pending, recognition]);
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [page]);
-  function publishScan(operation: ScanOperation) {
-    const saved = { ...operation, revision: current.current.revision };
-    scanContext.current = saved;
-    setLastScan(saved);
-    setScanInvalidation('');
-  }
-  function invalidateScan(message: string) {
-    if (scanContext.current) setScanInvalidation(message);
-    scanContext.current = null;
-    setLastScan(null);
-  }
-  function commit(
-    transform: (s: State) => State,
-    message?: DisplayMessage,
-    undoable: boolean | State = false,
-  ) {
-    try {
-      if (shared)
-        throw new Error('Cette modification doit être confirmée par la réserve partagée.');
-      if (bootError)
-        throw new Error(
-          'Exportez ou réinitialisez la sauvegarde illisible avant de modifier les données.',
-        );
-      const before = current.current;
-      const saved = persist(transform(before), before.revision);
-      current.current = saved;
-      setState(saved);
-      setUndo(
-        undoable
-          ? { before: undoable === true ? before : undoable, revision: saved.revision }
-          : null,
-      );
-      invalidateScan('Une autre modification a invalidé ce scan. Scannez à nouveau pour ajuster.');
-      if (message) setFeedback({ text: message });
-      else setFeedback(null);
-      return true;
-    } catch (e) {
-      if (e instanceof StaleOperationError) {
-        invalidateScan(
-          'Données modifiées : l’ajustement est désactivé. Scannez à nouveau après actualisation.',
-        );
-        setUndo(null);
-      }
-      lastError.current =
-        (e as Error).message.includes('quota') || (e as Error).name === 'QuotaExceededError'
-          ? 'Stockage plein. Retirez une photo ou exportez vos données. Aucune modification enregistrée.'
-          : (e as Error).message;
-      setFeedback({ text: lastError.current, error: true });
-      return false;
-    }
-  }
   async function addShoppingItem(name: string, quantity: number, productId?: string) {
-    return shared
-      ? shared.store.addShopping(name, quantity, productId)
-      : commit((s) => addShopping(s, name, quantity, productId), 'Article ajouté aux courses.');
+    return shared.store.addShopping(name, quantity, productId);
   }
   function change(p: Product, delta: 1 | -1) {
-    if (shared) {
-      void shared.store.changeStock(p, delta);
-      return;
-    }
-    commit(
-      (s) => changeStock(s, p.id, delta),
-      deferred('{0} · quantité mise à jour', { 0: p.name }),
-    );
+    void shared.store.changeStock(p, delta);
   }
   async function scan(raw: string, repeat = false, fromCamera = false) {
     if (
@@ -419,7 +284,7 @@ export default function App({
       lookupInFlight.current ||
       editor ||
       settings ||
-      (shared && !shared.store.writable)
+      !shared.store.writable
     )
       return;
     const barcode = raw.trim();
@@ -470,34 +335,11 @@ export default function App({
     setScanning(true);
     if (fromCamera) setCode(barcode);
     try {
-      if (shared) {
-        if (await shared.store.scanProduct(p.id, mode)) {
-          confirmed = true;
-          lastRead.current = { code: barcode, time: Date.now() };
-          setLastCode(barcode);
-          setCode('');
-        }
-        return;
-      }
-      let operation: ScanOperation;
-      if (
-        commit(
-          (s) => {
-            const result = startScan(s, p.id, mode);
-            operation = result.operation;
-            return result.state;
-          },
-          deferred('{0} {1}', { 0: mode === 1 ? '+1' : '−1', 1: p.name }),
-          true,
-        )
-      ) {
+      if (await shared.store.scanProduct(p.id, mode)) {
         confirmed = true;
-        publishScan(operation!);
         lastRead.current = { code: barcode, time: Date.now() };
         setLastCode(barcode);
-        setLastProductId(p.id);
         setCode('');
-        navigator.vibrate?.(45);
       }
     } finally {
       scanInFlight.current = false;
@@ -507,97 +349,39 @@ export default function App({
     }
   }
   function adjustLastScan(delta: 1 | -1) {
-    if (shared) {
-      void shared.store.adjustScan(delta);
-      return;
-    }
-    const operation = scanContext.current;
-    if (!operation) return;
-    let adjusted: ScanOperation;
-    if (
-      commit(
-        (s) => {
-          const result = adjustScan(s, operation, operation.quantity + delta);
-          adjusted = result.operation;
-          return result.state;
-        },
-        deferred(
-          operation.mode === 1
-            ? operation.quantity + delta === 1
-              ? '{0} exemplaire ajouté'
-              : '{0} exemplaires ajoutés'
-            : operation.quantity + delta === 1
-              ? '{0} exemplaire retiré'
-              : '{0} exemplaires retirés',
-          { 0: operation.quantity + delta },
-        ),
-        operation.before,
-      )
-    ) {
-      publishScan(adjusted!);
-    }
+    void shared.store.adjustScan(delta);
   }
   function undoScan() {
-    if (shared) {
-      void shared.store.undoScan();
-      return;
-    }
-    if (!undo) return;
-    const previous = undo;
-    if (
-      commit(
-        (s) => undoOperation(s, previous.before, previous.revision),
-        'Dernière opération annulée.',
-      )
-    )
-      setScanInvalidation('Dernier scan annulé. Scannez à nouveau pour traiter des exemplaires.');
-  }
-  function exportData() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY) ?? JSON.stringify(current.current, null, 2);
-      const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `reserve-locale-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      setFeedback({ text: 'Impossible d’exporter le stockage local.', error: true });
-    }
+    void shared.store.undoScan();
   }
   const visible = selectProducts(state, query, category);
   const active = visible.filter((p) => p.quantity > 0);
   const empty = visible.filter((p) => p.quantity === 0);
   const low = suggestions(state);
   const remaining = state.shopping.filter((i) => !i.checked);
-  const lastProduct = state.products.find(
-    (p) => p.id === (shared ? shared.view.lastProductId : lastProductId),
-  );
-  const recovery = shared &&
-    (shared.view.error || shared.view.pending || shared.view.status !== 'ready') && (
-      <div
-        className={`sync-message ${shared.view.error ? 'sync-error' : ''}`}
-        role={shared.view.error ? 'alert' : 'status'}
+  const lastProduct = state.products.find((p) => p.id === shared.view.lastProductId);
+  const recovery = (shared.view.error || shared.view.pending || shared.view.status !== 'ready') && (
+    <div
+      className={`sync-message ${shared.view.error ? 'sync-error' : ''}`}
+      role={shared.view.error ? 'alert' : 'status'}
+    >
+      <span>
+        {shared.view.busy
+          ? t('Enregistrement en cours…')
+          : message(shared.view.error) ||
+            (shared.view.pending
+              ? t('Demande à vérifier')
+              : t('Dernier stock connu · actualisation nécessaire.'))}
+      </span>
+      <button
+        className="text-button"
+        disabled={shared.view.busy || (!online && !navigator.onLine)}
+        onClick={() => void (shared.view.pending ? shared.store.resume() : shared.store.refresh())}
       >
-        <span>
-          {shared.view.busy
-            ? t('Enregistrement en cours…')
-            : message(shared.view.error) ||
-              (shared.view.pending
-                ? t('Demande à vérifier')
-                : t('Dernier stock connu · actualisation nécessaire.'))}
-        </span>
-        <button
-          className="text-button"
-          disabled={shared.view.busy || (!online && !navigator.onLine)}
-          onClick={() =>
-            void (shared.view.pending ? shared.store.resume() : shared.store.refresh())
-          }
-        >
-          {shared.view.pending ? t('Reprendre la demande') : t('Actualiser')}
-        </button>
-      </div>
-    );
+        {shared.view.pending ? t('Reprendre la demande') : t('Actualiser')}
+      </button>
+    </div>
+  );
   const nav = [
     { page: 'stock' as const, label: 'Stock', icon: Archive },
     { page: 'scanner' as const, label: 'Scanner', icon: ScanLine },
@@ -696,17 +480,17 @@ export default function App({
         </nav>
         <div className="sidebar-bottom">
           <div className="local-tag">
-            <span /> {shared ? t('Réserve partagée') : t('Démonstration locale')}
+            <span /> {t('Réserve partagée')}
           </div>
-          <p>{shared ? t('Votre réserve, à deux.') : t('Votre réserve, sur cet appareil.')}</p>
+          <p>{t('Votre réserve, à deux.')}</p>
           <button className="settings-link" onClick={() => setSettings(true)}>
             <Settings2 size={17} /> {t('Données et réglages')}
           </button>
           <div className="sidebar-footer">
             <span className="avatar">R</span>
             <div>
-              {shared?.view.snapshot?.reserve.name ?? t('Ma réserve')}
-              <small>{shared ? t('Espace partagé privé') : t('Démonstration')}</small>
+              {shared.view.snapshot?.reserve.name ?? t('Ma réserve')}
+              <small>{t('Espace partagé privé')}</small>
             </div>
             <Leaf size={18} />
           </div>
@@ -721,39 +505,27 @@ export default function App({
             </span>
             <span className="topbar-reserve">
               <span className="topbar-dot" />{' '}
-              {shared?.view.snapshot?.reserve.name ?? t('Ma réserve')}
+              {shared.view.snapshot?.reserve.name ?? t('Ma réserve')}
             </span>
           </div>
           <div className="topbar-actions">
             <span
               className="local-button"
               data-state={
-                shared
-                  ? shared.view.busy
-                    ? 'busy'
-                    : shared.view.pending
-                      ? 'pending'
-                      : shared.view.status
-                  : online
-                    ? 'ready'
-                    : 'offline'
+                shared.view.busy ? 'busy' : shared.view.pending ? 'pending' : shared.view.status
               }
             >
               <span className="status-dot" />
               <span role="status">
-                {shared
-                  ? shared.view.busy
-                    ? t('Enregistrement…')
-                    : shared.view.pending
-                      ? t('Demande à vérifier')
-                      : shared.view.status === 'ready'
-                        ? t('Synchronisé')
-                        : shared.view.status === 'offline'
-                          ? t('Hors ligne · lecture seule')
-                          : t('Actualisation nécessaire')
-                  : online
-                    ? t('Enregistré sur cet appareil')
-                    : t('Hors ligne · données locales')}
+                {shared.view.busy
+                  ? t('Enregistrement…')
+                  : shared.view.pending
+                    ? t('Demande à vérifier')
+                    : shared.view.status === 'ready'
+                      ? t('Synchronisé')
+                      : shared.view.status === 'offline'
+                        ? t('Hors ligne · lecture seule')
+                        : t('Actualisation nécessaire')}
               </span>
             </span>
             <button
@@ -766,7 +538,7 @@ export default function App({
           </div>
         </header>
         <main id="main-content">
-          {shared && (shared.view.status !== 'ready' || shared.view.cacheError) && (
+          {(shared.view.status !== 'ready' || shared.view.cacheError) && (
             <p className="sync-information" role="status">
               {shared.view.status === 'offline'
                 ? t('Hors ligne · consultation uniquement. ')
@@ -778,16 +550,9 @@ export default function App({
               )}
             </p>
           )}
-          {shared &&
-            !shared.view.busy &&
+          {!shared.view.busy &&
             (shared.view.error || shared.view.status !== 'ready' || shared.view.pending) &&
             recovery}
-          {bootError && (
-            <div role="alert" className="storage-error">
-              {message(bootError)}{' '}
-              <button onClick={() => setSettings(true)}>{t('Gérer les données')}</button>
-            </div>
-          )}
           <div className="page-viewport">
             <div className="page-track" ref={swipeRef.trackRef}>
               <section
@@ -883,14 +648,12 @@ export default function App({
                         value={state.sort}
                         onChange={(e) => {
                           const sort = e.target.value as State['sort'];
-                          if (shared) {
-                            try {
-                              localStorage.setItem('app-reserve.sort.v1', sort);
-                              setSort(sort);
-                            } catch {
-                              setFeedback({ text: 'Impossible de mémoriser le tri.', error: true });
-                            }
-                          } else commit((s) => ({ ...s, sort }));
+                          try {
+                            localStorage.setItem('app-reserve.sort.v1', sort);
+                            setSort(sort);
+                          } catch {
+                            setFeedback({ text: 'Impossible de mémoriser le tri.', error: true });
+                          }
                         }}
                       >
                         <option value="name">{t('Nom A → Z')}</option>
@@ -1033,13 +796,7 @@ export default function App({
                         settingsTarget={cameraSettingsTarget}
                         recognition={recognition}
                         paused={
-                          locked ||
-                          scanning ||
-                          scanHeld ||
-                          manualOpen ||
-                          !!bootError ||
-                          !!editor ||
-                          settings
+                          locked || scanning || scanHeld || manualOpen || !!editor || settings
                         }
                         onCode={(barcode) => void scan(barcode, false, true)}
                       />
@@ -1054,7 +811,7 @@ export default function App({
                           scanSummary(announcement.quantity, announcement.mode, announcement.stock)
                         : ''}
                     </p>
-                    {shared?.view.busy && !scanning && scanPhase === 'done' && (
+                    {shared.view.busy && !scanning && scanPhase === 'done' && (
                       <p role="status">{t('Enregistrement en cours…')}</p>
                     )}
                     {feedback?.error && scanHeld && (
@@ -1062,15 +819,12 @@ export default function App({
                         {message(feedback.text)}
                       </p>
                     )}
-                    <div
-                      className="scan-session-result"
-                      aria-busy={scanning || !!shared?.view.busy}
-                    >
+                    <div className="scan-session-result" aria-busy={scanning || !!shared.view.busy}>
                       {scanning ||
-                      (shared?.view.busy && scanPhase !== 'done') ||
-                      shared?.view.pending ? (
+                      (shared.view.busy && scanPhase !== 'done') ||
+                      shared.view.pending ? (
                         <p role="status">
-                          {shared?.view.pending && !shared.view.busy
+                          {shared.view.pending && !shared.view.busy
                             ? t('Dernier stock connu · actualisation nécessaire.')
                             : scanning
                               ? t('Code détecté · enregistrement en cours…')
@@ -1108,13 +862,7 @@ export default function App({
                                   name={lastProduct.name}
                                   value={lastScan.quantity}
                                   zeroAllowed={false}
-                                  max={
-                                    shared
-                                      ? (shared.view.scan?.limit ?? 0)
-                                      : localScan
-                                        ? scanQuantityLimit(localScan)
-                                        : 0
-                                  }
+                                  max={shared.view.scan?.limit ?? 0}
                                   locked={locked}
                                   increaseLabel={t('Augmenter la quantité du dernier scan')}
                                   decreaseLabel={t('Réduire la quantité du dernier scan')}
@@ -1230,43 +978,15 @@ export default function App({
                       </details>
                     )}
                     <LookupIndicator provider={productProvider} />
-                    {shared && (
-                      <details className="scanner-diagnostics">
-                        <summary>{t('Diagnostic du scanner')}</summary>
-                        <p>
-                          {t('Version')} {__APP_BUILD_INFO__.revision} · {number(state.revision)}
-                        </p>
-                        <p>
-                          {t('Ajustement :')} {lastScan ? t('possible') : t('désactivé')}
-                        </p>
-                      </details>
-                    )}
-                    {!shared && (
-                      <details className="demo-codes">
-                        <summary>{t('ESSAYER AVEC LA DÉMO')}</summary>
-                        {[
-                          { name: 'Penne rigate', code: '8076802085738' },
-                          { name: 'Thon au naturel', code: '3019081234567' },
-                          { name: t('Produit inconnu'), code: '1234567890128' },
-                        ].map((item) => (
-                          <button
-                            key={item.code}
-                            onClick={() => {
-                              setCode(item.code);
-                              const details = input.current?.closest('details');
-                              if (details) setManualOpen(true);
-                              input.current?.focus();
-                            }}
-                          >
-                            <span>
-                              {item.name}
-                              <small>{item.code}</small>
-                            </span>
-                            <ArrowLeft size={16} />
-                          </button>
-                        ))}
-                      </details>
-                    )}
+                    <details className="scanner-diagnostics">
+                      <summary>{t('Diagnostic du scanner')}</summary>
+                      <p>
+                        {t('Version')} {__APP_BUILD_INFO__.revision} · {number(state.revision)}
+                      </p>
+                      <p>
+                        {t('Ajustement :')} {lastScan ? t('possible') : t('désactivé')}
+                      </p>
+                    </details>
                   </section>
                 </div>
               </section>
@@ -1285,11 +1005,6 @@ export default function App({
                   setDraft={setShoppingName}
                   add={addShoppingItem}
                   restore={async (item) => {
-                    if (!shared)
-                      return commit(
-                        (s) => relistShopping(s, item),
-                        'Article remis dans la liste à acheter.',
-                      );
                     const restored = await shared.store.addShopping(
                       item.name,
                       Math.max(1, item.quantity),
@@ -1302,43 +1017,12 @@ export default function App({
                         : false;
                   }}
                   replenish={() => setReplenishment(true)}
-                  update={(id, patch) =>
-                    shared
-                      ? void shared.store.updateShopping(id, patch)
-                      : void commit((s) => ({
-                          ...s,
-                          shopping: s.shopping.map((item) =>
-                            item.id === id
-                              ? {
-                                  ...item,
-                                  ...patch,
-                                  quantity:
-                                    patch.quantity ??
-                                    (patch.checked === false
-                                      ? Math.max(1, item.quantity)
-                                      : item.quantity),
-                                }
-                              : item,
-                          ),
-                        }))
-                  }
+                  update={(id, patch) => void shared.store.updateShopping(id, patch)}
                   remove={async (id) => {
                     setFeedback(null);
-                    return shared
-                      ? shared.store.deleteShopping(id)
-                      : commit((s) => ({
-                          ...s,
-                          shopping: s.shopping.filter((item) => item.id !== id),
-                        }));
+                    return shared.store.deleteShopping(id);
                   }}
-                  clear={() =>
-                    shared
-                      ? void shared.store.clearChecked()
-                      : void commit(
-                          (s) => ({ ...s, shopping: s.shopping.filter((item) => !item.checked) }),
-                          'Articles cochés supprimés.',
-                        )
-                  }
+                  clear={() => void shared.store.clearChecked()}
                 />
               </section>
             </div>
@@ -1369,12 +1053,8 @@ export default function App({
           )}
         </main>
         <footer className="main-footer">
-          <span>
-            {shared
-              ? t('Réserve privée · actualisation toutes les 5 s.')
-              : t('Données de démonstration sur cet appareil.')}
-          </span>
-          <span>Sacré bleu · {shared ? t('partagée') : t('démo')}</span>
+          <span>{t('Réserve privée · actualisation toutes les 5 s.')}</span>
+          <span>Sacré bleu · {t('partagée')}</span>
         </footer>
       </div>
       <nav ref={navRef} className="mobile-nav" data-page={page} aria-label={t('Navigation mobile')}>
@@ -1426,18 +1106,12 @@ export default function App({
           locked={locked}
           add={addShoppingItem}
           close={() => setReplenishment(false)}
-          recovery={
-            shared ? (
-              recovery
-            ) : feedback?.error ? (
-              <p role="alert">{message(feedback.text)}</p>
-            ) : undefined
-          }
+          recovery={recovery}
         />
       )}
       {detail && !editor && !deleting && (
         <Modal title={detail.name} close={() => setDetailId(null)}>
-          {shared && recovery}
+          {recovery}
           <div className="object-detail">
             <ProductImage product={detail} describe />
             <p>
@@ -1463,14 +1137,7 @@ export default function App({
               <button
                 className="sb-button"
                 disabled={locked}
-                onClick={() =>
-                  shared
-                    ? void shared.store.addShopping(detail.name, 1, detail.id)
-                    : commit(
-                        (s) => addShopping(s, detail.name, 1, detail.id),
-                        deferred('{0} ajouté aux courses.', { 0: detail.name }),
-                      )
-                }
+                onClick={() => void shared.store.addShopping(detail.name, 1, detail.id)}
               >
                 <ShoppingBasket size={18} />
                 {t('Ajouter aux courses')}
@@ -1529,85 +1196,30 @@ export default function App({
       {editor && editor.lookup !== 'loading' && (
         <ProductForm
           editor={editor}
-          shared={!!shared}
           blocked={locked}
-          recovery={shared && (shared.view.error || shared.view.pending) ? recovery : undefined}
+          recovery={shared.view.error || shared.view.pending ? recovery : undefined}
           close={() => {
             cancelLookup();
             setEditor(null);
             input.current?.focus();
           }}
           onSave={async (product) => {
-            if (shared) {
-              const success = await shared.store.saveProduct(
-                product,
-                !!editor.product,
-                !!editor.fromScan,
-                editor.mode,
-              );
-              if (!success) throw new Error(shared.store.getSnapshot().error);
-              if (editor.fromScan) {
-                setScanPhase('done');
-                setCreatedWithoutRemoval(editor.mode === -1);
-                finishManualEntry();
-                lastRead.current = { code: product.barcode ?? '', time: Date.now() };
-                setLastCode(product.barcode ?? '');
-              }
-              setEditor(null);
-              return true;
+            const success = await shared.store.saveProduct(
+              product,
+              !!editor.product,
+              !!editor.fromScan,
+              editor.mode,
+            );
+            if (!success) throw new Error(shared.store.getSnapshot().error);
+            if (editor.fromScan) {
+              setScanPhase('done');
+              setCreatedWithoutRemoval(editor.mode === -1);
+              finishManualEntry();
+              lastRead.current = { code: product.barcode ?? '', time: Date.now() };
+              setLastCode(product.barcode ?? '');
             }
-            const fromScan = !!editor.fromScan;
-            let operation: ScanOperation | undefined;
-            if (
-              commit(
-                (s) => {
-                  if (fromScan && editor.mode === 1 && product.quantity > 0) {
-                    const result = startScan(
-                      saveProduct(s, { ...product, quantity: 0 }),
-                      product.id,
-                      1,
-                      product.quantity,
-                    );
-                    operation = { ...result.operation, before: s };
-                    return result.state;
-                  }
-                  return saveProduct(
-                    s,
-                    editor.product
-                      ? {
-                          ...product,
-                          quantity:
-                            s.products.find((p) => p.id === product.id)?.quantity ??
-                            product.quantity,
-                        }
-                      : product,
-                  );
-                },
-                deferred(
-                  editor.product ? '{0} enregistré · {1} en stock' : '{0} créé · {1} en stock',
-                  { 0: product.name, 1: product.quantity },
-                ),
-                fromScan,
-              )
-            ) {
-              setEditor(null);
-              if (fromScan) {
-                setScanPhase('done');
-                finishManualEntry();
-                if (operation) publishScan(operation);
-                else
-                  setScanInvalidation(
-                    'Produit créé sans mouvement. Scannez à nouveau pour ajuster une quantité traitée.',
-                  );
-                setLastProductId(product.id);
-                setLastCode(product.barcode ?? '');
-                setCode('');
-                lastRead.current = { code: product.barcode ?? '', time: Date.now() };
-                navigator.vibrate?.(45);
-              }
-              return true;
-            }
-            throw new Error(lastError.current);
+            setEditor(null);
+            return true;
           }}
           onDelete={(p) => {
             setEditor(null);
@@ -1621,7 +1233,7 @@ export default function App({
           close={() => setDeleting(null)}
           error={feedback?.error ? feedback.text : undefined}
         >
-          {shared && recovery}
+          {recovery}
           <p className="form-note">
             {t('La fiche «')} {deleting.name}{' '}
             {t(
@@ -1642,12 +1254,7 @@ export default function App({
               className="danger-button filled"
               disabled={locked}
               onClick={async () => {
-                if (
-                  shared
-                    ? await shared.store.deleteProduct(deleting.id)
-                    : commit((s) => deleteProduct(s, deleting.id), 'Produit supprimé.')
-                )
-                  setDeleting(null);
+                if (await shared.store.deleteProduct(deleting.id)) setDeleting(null);
               }}
             >
               <Trash2 size={17} /> {t('Supprimer')}
@@ -1663,119 +1270,33 @@ export default function App({
         >
           <div className="settings-content">
             <AppearanceSettings theme={theme} />
-            {shared && (
-              <section className="sync-details" aria-label={t('Réserve partagée')}>
-                <p>
-                  {t('Dernière synchronisation :')}{' '}
-                  {shared.view.syncedAt ? (
-                    <time dateTime={new Date(shared.view.syncedAt).toISOString()}>
-                      {new Date(shared.view.syncedAt).toLocaleString(locale())}
-                    </time>
-                  ) : (
-                    t('jamais')
-                  )}
-                </p>
-                {recovery || (
-                  <button
-                    className="text-button"
-                    disabled={shared.view.busy}
-                    onClick={() => void shared.store.refresh()}
-                  >
-                    {t('Actualiser')}
-                  </button>
+            <section className="sync-details" aria-label={t('Réserve partagée')}>
+              <p>
+                {t('Dernière synchronisation :')}{' '}
+                {shared.view.syncedAt ? (
+                  <time dateTime={new Date(shared.view.syncedAt).toISOString()}>
+                    {new Date(shared.view.syncedAt).toLocaleString(locale())}
+                  </time>
+                ) : (
+                  t('jamais')
                 )}
-              </section>
-            )}
-            {page === 'scanner' && <div ref={setCameraSettingsTarget} />}
-            {shared ? (
-              <details className="settings-more">
-                <summary>{t('Compte et réserve')}</summary>
-                {accountSettings}
-              </details>
-            ) : (
-              <details className="settings-more">
-                <summary>{t('Données de démonstration')}</summary>
-                <p>
-                  {t(
-                    'Vos produits et votre liste sont sauvegardés dans ce navigateur. Les modifications sont disponibles hors ligne après le premier chargement de la version compilée.',
-                  )}
-                </p>
-                <p>
-                  {t(
-                    'Cette démonstration reste sur cet appareil, sans synchronisation. La caméra est disponible en contexte sécurisé. La recherche Open Food Facts est désactivée dans cette démonstration ; elle est disponible dans la réserve connectée.',
-                  )}
-                </p>
-                <button className="secondary-button" onClick={exportData}>
-                  <Download size={17} /> {t('Exporter les données JSON')}
-                </button>
-                <small>
-                  {t(
-                    'L’export est une sauvegarde brute. La restauration guidée sera ajoutée à une prochaine étape.',
-                  )}
-                </small>
-                <hr />
+              </p>
+              {recovery || (
                 <button
-                  className="danger-button"
-                  onClick={() => {
-                    setSettings(false);
-                    setResetting(true);
-                  }}
+                  className="text-button"
+                  disabled={shared.view.busy}
+                  onClick={() => void shared.store.refresh()}
                 >
-                  {t('Réinitialiser la démonstration')}
+                  {t('Actualiser')}
                 </button>
-                {onExitDemo && (
-                  <button className="secondary-button" onClick={onExitDemo}>
-                    {t('Quitter la démonstration')}
-                  </button>
-                )}
-              </details>
-            )}
+              )}
+            </section>
+            {page === 'scanner' && <div ref={setCameraSettingsTarget} />}
+            <details className="settings-more">
+              <summary>{t('Compte et réserve')}</summary>
+              {accountSettings}
+            </details>
             <AppInformation />
-          </div>
-        </Modal>
-      )}
-      {resetting && (
-        <Modal
-          title={t('Repartir avec la démonstration ?')}
-          close={() => setResetting(false)}
-          error={feedback?.error ? feedback.text : undefined}
-        >
-          <p className="form-note">
-            {t(
-              'Les données de ce navigateur seront remplacées par les produits d’exemple. Exportez vos données si vous souhaitez les conserver.',
-            )}
-          </p>
-          <div className="confirm-actions">
-            <button className="secondary-button" onClick={() => setResetting(false)}>
-              {t('Conserver')}
-            </button>
-            <button
-              className="danger-button filled"
-              onClick={() => {
-                try {
-                  const fresh = demo();
-                  const raw = localStorage.getItem(STORAGE_KEY);
-                  try {
-                    fresh.revision = Math.max(0, Number(JSON.parse(raw ?? '{}').revision) || 0) + 1;
-                  } catch {
-                    fresh.revision = current.current.revision + 1;
-                  }
-                  localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-                  current.current = fresh;
-                  setState(fresh);
-                  setBootError('');
-                  setResetting(false);
-                  setUndo(null);
-                  invalidateScan('Démonstration réinitialisée.');
-                  setLastProductId(null);
-                  setFeedback({ text: 'Démonstration réinitialisée.' });
-                } catch {
-                  setFeedback({ text: 'Impossible d’écrire dans le stockage local.', error: true });
-                }
-              }}
-            >
-              {t('Réinitialiser')}
-            </button>
           </div>
         </Modal>
       )}

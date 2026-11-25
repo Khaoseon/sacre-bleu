@@ -115,8 +115,8 @@ try {
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const banner = page.getByRole('complementary', { name: 'Mise à jour de l’application' });
-  const settings = async (demo = false) => {
-    await page.getByRole('button', { name: demo ? 'Réglages' : 'Paramètres', exact: true }).click();
+  const settings = async () => {
+    await page.getByRole('button', { name: 'Paramètres', exact: true }).click();
     return page.locator('.update-controls');
   };
   let controls = await settings();
@@ -149,33 +149,9 @@ try {
 
   await banner.getByRole('button', { name: 'Plus tard', exact: true }).click();
   assert.equal(await banner.count(), 0);
-  await page.getByRole('button', { name: 'Essayer la démonstration sur cet appareil' }).click();
-  await page
-    .getByRole('button', { name: /^Détails de / })
-    .first()
-    .click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Modifier le produit', exact: true })
-    .click();
-  const editor = page.getByRole('dialog', { name: 'Modifier le produit' });
-  await editor.locator('input[name="name"]').fill('Brouillon fictif à conserver');
-  assert.equal(
-    await editor.locator('input[name="name"]').inputValue(),
-    'Brouillon fictif à conserver',
-  );
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
-  assert.equal(
-    await editor.locator('input[name="name"]').inputValue(),
-    'Brouillon fictif à conserver',
-  );
-  await editor.getByRole('button', { name: 'Fermer', exact: true }).click();
-  // The V1.1 editor requires an explicit decision before losing a dirty draft.
-  await editor.getByRole('button', { name: 'Abandonner les modifications' }).click();
-  controls = await settings(true);
-  await page.getByText('Données de démonstration', { exact: true }).click();
-  await page.getByText(/La recherche Open Food Facts est désactivée/).waitFor();
-  assert.equal(await page.getByText(/Open Food Facts viendra plus tard/).count(), 0);
+  // Signed-in update blockers (editor draft, shopping entry, scanner) need a reachable
+  // backend; this production build has none, so only the sign-in screen is exercised.
+  controls = await settings();
   await controls.getByRole('button', { name: 'Vérifier les mises à jour' }).click();
   await controls.getByText('Nouvelle version disponible.', { exact: true }).waitFor();
 
@@ -196,30 +172,6 @@ try {
     .waitFor();
   broken = false;
   await page.getByRole('button', { name: 'Fermer', exact: true }).click();
-
-  await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: /^À acheter/ })
-    .click();
-  await page.locator('#shopping-entry').fill('Article fictif non enregistré');
-  await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
-  await banner
-    .getByText('Terminez ou effacez la saisie dans À acheter avant d’actualiser.', { exact: true })
-    .waitFor();
-  assert.equal(await page.locator('#shopping-entry').inputValue(), 'Article fictif non enregistré');
-  await page.locator('#shopping-entry').fill('');
-  await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: 'Scanner', exact: true })
-    .click();
-  await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
-  await banner
-    .getByText('Revenez à Stock ou À acheter avant d’actualiser.', { exact: true })
-    .waitFor();
-  await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: 'Stock', exact: true })
-    .click();
 
   await page.evaluate(() => {
     sessionStorage.setItem('app-reserve.pending.v1:test-only', 'fictif');

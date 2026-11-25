@@ -1,5 +1,5 @@
-import { createRoot } from 'react-dom/client';
-import App from '../../src/App';
+import { mountFixtureApp } from './fixture-app';
+import type { State } from '../../src/model';
 import { parseOffProduct, type ProductProvider } from '../../src/productInfo';
 import '../../src/style.css';
 import '../../src/theme.css';
@@ -9,7 +9,7 @@ declare global {
     finishLookup: (mode?: 'found' | 'missing') => void;
   }
 }
-const state = {
+const state: State = {
   version: 1,
   revision: 0,
   sort: 'name',
@@ -26,7 +26,6 @@ const state = {
     { id: 'shop', productId: 'known', name: 'Mon produit personnel', quantity: 5, checked: false },
   ],
 };
-localStorage.setItem('app-reserve.local.v1', JSON.stringify(state));
 window.calls = [];
 const provider: ProductProvider = {
   lookup: (barcode) =>
@@ -53,9 +52,4 @@ const provider: ProductProvider = {
         );
     }),
 };
-createRoot(document.getElementById('root')!).render(
-  <App
-    theme={{ preference: 'light', chooseTheme: () => {}, error: '' }}
-    productProvider={provider}
-  />,
-);
+await mountFixtureApp(state, { productProvider: provider, fixedTheme: true });

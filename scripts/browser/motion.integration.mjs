@@ -84,7 +84,7 @@ try {
   await page.goto(origin + '/scripts/browser/polish-harness.html');
   await page.locator('.product-edit').first().waitFor();
   await page.evaluate(() => document.fonts.ready);
-  const initial = await page.evaluate(() => localStorage.getItem('app-reserve.local.v1'));
+  const initial = await page.evaluate(() => JSON.stringify(window.fixture.state()));
   await touch('touchStart', [[300, 450]]);
   await touch('touchMove', [[250, 450]]);
   await tick();
@@ -232,7 +232,7 @@ try {
   await touch('touchMove', [[270, 450]]);
   await touch('touchCancel');
   await exactPage(0);
-  assert.equal(await page.evaluate(() => localStorage.getItem('app-reserve.local.v1')), initial);
+  assert.equal(await page.evaluate(() => JSON.stringify(window.fixture.state())), initial);
   assert.equal(await dialog.count(), 0, 'Dragging a product never activates its detail click');
 
   // Exit retains the native modal until completion; replacements open immediately.
@@ -433,6 +433,8 @@ try {
   }
 
   // CSS AND JS reduced-motion, including a preference change during a running FLIP/exit.
+  // Start from a clean journal: the uncertain write above must not lock this fresh reserve.
+  await page.evaluate(() => sessionStorage.clear());
   await page.goto(origin + '/scripts/browser/polish-harness.html');
   await nav.locator('button').nth(2).click();
   await exactPage(2);

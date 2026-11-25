@@ -87,8 +87,7 @@
   font-size: var(--sb-text-small);
   line-height: 1.65;
 }
-.sb-foundation.sb-foundation .form-error,
-.sb-foundation.sb-foundation .storage-error {
+.sb-foundation.sb-foundation .form-error {
   color: var(--sb-color-danger);
   background: var(--sb-color-danger-surface);
   border-inline-start: 3px solid var(--sb-color-danger);

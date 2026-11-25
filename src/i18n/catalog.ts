@@ -1,9 +1,5 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
-  'Article remis dans la liste à acheter.': {
-    fr: 'Article remis dans la liste à acheter.',
-    en: 'Item put back on the shopping list.',
-  },
   'Le produit associé n’existe plus. Impossible de remettre cet article dans la liste.': {
     fr: 'Le produit associé n’existe plus. Impossible de remettre cet article dans la liste.',
     en: 'The linked product no longer exists. This item cannot be put back on the list.',
@@ -103,11 +99,6 @@ export const catalog = {
   'Vue photographique': { fr: 'Vue photographique', en: 'Photographic view' },
   'Vue compacte': { fr: 'Vue compacte', en: 'Compact view' },
   'Détails de {0}': { fr: 'Détails de {0}', en: 'Details of {0}' },
-  'La sauvegarde locale ne peut pas être lue. Vos données n’ont pas été remplacées. Exportez-les avant de réinitialiser.':
-    {
-      fr: 'La sauvegarde locale ne peut pas être lue. Vos données n’ont pas été remplacées. Exportez-les avant de réinitialiser.',
-      en: 'The local backup cannot be read. Your data has not been replaced. Export it before resetting.',
-    },
   'Terminez ou vérifiez l’opération en cours avant d’actualiser.': {
     fr: 'Terminez ou vérifiez l’opération en cours avant d’actualiser.',
     en: 'Finish or check the current operation before updating.',
@@ -128,54 +119,13 @@ export const catalog = {
     fr: 'Revenez à Stock ou À acheter avant d’actualiser.',
     en: 'Return to Stock or Shopping before updating.',
   },
-  'Produit enregistré.': {
-    fr: 'Produit enregistré.',
-    en: 'Product saved.',
-  },
-  'Produit supprimé.': {
-    fr: 'Produit supprimé.',
-    en: 'Product deleted.',
-  },
-  'Données modifiées dans un autre onglet. Scannez à nouveau pour ajuster.': {
-    fr: 'Données modifiées dans un autre onglet. Scannez à nouveau pour ajuster.',
-    en: 'Data changed in another tab. Scan again to adjust.',
-  },
-  'Données actualisées depuis un autre onglet.': {
-    fr: 'Données actualisées depuis un autre onglet.',
-    en: 'Data refreshed from another tab.',
-  },
-  'Sauvegarde illisible : l’ajustement du dernier scan est désactivé.': {
-    fr: 'Sauvegarde illisible : l’ajustement du dernier scan est désactivé.',
-    en: 'Unreadable backup: adjustment of the last scan is disabled.',
-  },
-  'La sauvegarde a changé et ne peut pas être lue. Rechargez ou exportez vos données.': {
-    fr: 'La sauvegarde a changé et ne peut pas être lue. Rechargez ou exportez vos données.',
-    en: 'The backup has changed and cannot be read. Reload or export your data.',
-  },
-  'Cette modification doit être confirmée par la réserve partagée.': {
-    fr: 'Cette modification doit être confirmée par la réserve partagée.',
-    en: 'This change must be confirmed by the shared pantry.',
-  },
-  'Exportez ou réinitialisez la sauvegarde illisible avant de modifier les données.': {
-    fr: 'Exportez ou réinitialisez la sauvegarde illisible avant de modifier les données.',
-    en: 'Export or reset the unreadable backup before changing data.',
-  },
+  'Produit enregistré.': { fr: 'Produit enregistré.', en: 'Product saved.' },
+  'Produit supprimé.': { fr: 'Produit supprimé.', en: 'Product deleted.' },
   'Une autre modification a invalidé ce scan. Scannez à nouveau pour ajuster.': {
     fr: 'Une autre modification a invalidé ce scan. Scannez à nouveau pour ajuster.',
     en: 'Another change has invalidated this scan. Scan again to adjust.',
   },
-  'Données modifiées : l’ajustement est désactivé. Scannez à nouveau après actualisation.': {
-    fr: 'Données modifiées : l’ajustement est désactivé. Scannez à nouveau après actualisation.',
-    en: 'Data changed: adjustment is disabled. Refresh, then scan again.',
-  },
-  'Stockage plein. Retirez une photo ou exportez vos données. Aucune modification enregistrée.': {
-    fr: 'Stockage plein. Retirez une photo ou exportez vos données. Aucune modification enregistrée.',
-    en: 'Storage full. Remove a photo or export your data. No changes saved.',
-  },
-  '{0} · quantité mise à jour': {
-    fr: '{0} · quantité mise à jour',
-    en: '{0} · quantity updated',
-  },
+  '{0} · quantité mise à jour': { fr: '{0} · quantité mise à jour', en: '{0} · quantity updated' },
   'Saisissez un code de 4 à 32 chiffres.': {
     fr: 'Saisissez un code de 4 à 32 chiffres.',
     en: 'Enter a code containing 4 to 32 digits.',
@@ -184,126 +134,32 @@ export const catalog = {
     fr: 'Lecture rapprochée ignorée. Utilisez « Scanner à nouveau » pour un autre exemplaire.',
     en: 'Repeated reading ignored. Use “Scan again” for another package.',
   },
-  ajouté: {
-    fr: 'ajouté',
-    en: 'added',
-  },
-  retiré: {
-    fr: 'retiré',
-    en: 'removed',
-  },
-  'Dernière opération annulée.': {
-    fr: 'Dernière opération annulée.',
-    en: 'Last operation undone.',
-  },
+  ajouté: { fr: 'ajouté', en: 'added' },
+  retiré: { fr: 'retiré', en: 'removed' },
   'Dernier scan annulé. Scannez à nouveau pour traiter des exemplaires.': {
     fr: 'Dernier scan annulé. Scannez à nouveau pour traiter des exemplaires.',
     en: 'Last scan undone. Scan again to process packages.',
   },
-  'Impossible d’exporter le stockage local.': {
-    fr: 'Impossible d’exporter le stockage local.',
-    en: 'Unable to export local storage.',
-  },
-  'Enregistrement en cours…': {
-    fr: 'Enregistrement en cours…',
-    en: 'Saving…',
-  },
-  'Réserve synchronisée.': {
-    fr: 'Réserve synchronisée.',
-    en: 'Pantry synchronized.',
-  },
+  'Enregistrement en cours…': { fr: 'Enregistrement en cours…', en: 'Saving…' },
   'Dernier stock connu · actualisation nécessaire.': {
     fr: 'Dernier stock connu · actualisation nécessaire.',
     en: 'Last known stock · refresh required.',
   },
-  'Dernière lecture réussie à': {
-    fr: 'Dernière lecture réussie à',
-    en: 'Last successful read at',
-  },
-  'Reprendre la demande': {
-    fr: 'Reprendre la demande',
-    en: 'Resume request',
-  },
-  'À acheter': {
-    fr: 'À acheter',
-    en: 'Shopping',
-  },
-  'Sans conditionnement': {
-    fr: 'Sans conditionnement',
-    en: 'No package size',
-  },
-  'Stock bas · minimum': {
-    fr: 'Stock bas · minimum',
-    en: 'Low stock · minimum',
-  },
-  'MON GARDE-MANGER': {
-    fr: 'MON GARDE-MANGER',
-    en: 'MY PANTRY',
-  },
-  'Navigation principale': {
-    fr: 'Navigation principale',
-    en: 'Main navigation',
-  },
-  'Réserve partagée': {
-    fr: 'Réserve partagée',
-    en: 'Shared pantry',
-  },
-  'Démonstration locale': {
-    fr: 'Démonstration locale',
-    en: 'Local demo',
-  },
-  'Votre réserve, à deux.': {
-    fr: 'Votre réserve, à deux.',
-    en: 'Your pantry, together.',
-  },
-  'Votre réserve, sur cet appareil.': {
-    fr: 'Votre réserve, sur cet appareil.',
-    en: 'Your pantry, on this device.',
-  },
-  'Données et réglages': {
-    fr: 'Données et réglages',
-    en: 'Data and settings',
-  },
-  'Ma réserve': {
-    fr: 'Ma réserve',
-    en: 'My pantry',
-  },
-  'Espace partagé privé': {
-    fr: 'Espace partagé privé',
-    en: 'Private shared space',
-  },
-  Démonstration: {
-    fr: 'Démonstration',
-    en: 'Demo',
-  },
-  'Demande à vérifier': {
-    fr: 'Demande à vérifier',
-    en: 'Request to check',
-  },
-  Synchronisé: {
-    fr: 'Synchronisé',
-    en: 'Synchronized',
-  },
-  'Hors ligne · lecture seule': {
-    fr: 'Hors ligne · lecture seule',
-    en: 'Offline · read only',
-  },
-  'Actualisation nécessaire': {
-    fr: 'Actualisation nécessaire',
-    en: 'Refresh required',
-  },
-  'Enregistré sur cet appareil': {
-    fr: 'Enregistré sur cet appareil',
-    en: 'Saved on this device',
-  },
-  'Hors ligne · données locales': {
-    fr: 'Hors ligne · données locales',
-    en: 'Offline · local data',
-  },
-  Réglages: {
-    fr: 'Réglages',
-    en: 'Settings',
-  },
+  'Reprendre la demande': { fr: 'Reprendre la demande', en: 'Resume request' },
+  'À acheter': { fr: 'À acheter', en: 'Shopping' },
+  'Stock bas · minimum': { fr: 'Stock bas · minimum', en: 'Low stock · minimum' },
+  'MON GARDE-MANGER': { fr: 'MON GARDE-MANGER', en: 'MY PANTRY' },
+  'Navigation principale': { fr: 'Navigation principale', en: 'Main navigation' },
+  'Réserve partagée': { fr: 'Réserve partagée', en: 'Shared pantry' },
+  'Votre réserve, à deux.': { fr: 'Votre réserve, à deux.', en: 'Your pantry, together.' },
+  'Données et réglages': { fr: 'Données et réglages', en: 'Data and settings' },
+  'Ma réserve': { fr: 'Ma réserve', en: 'My pantry' },
+  'Espace partagé privé': { fr: 'Espace partagé privé', en: 'Private shared space' },
+  'Demande à vérifier': { fr: 'Demande à vérifier', en: 'Request to check' },
+  Synchronisé: { fr: 'Synchronisé', en: 'Synchronized' },
+  'Hors ligne · lecture seule': { fr: 'Hors ligne · lecture seule', en: 'Offline · read only' },
+  'Actualisation nécessaire': { fr: 'Actualisation nécessaire', en: 'Refresh required' },
+  Réglages: { fr: 'Réglages', en: 'Settings' },
   'Hors ligne · consultation uniquement. ': {
     fr: 'Hors ligne · consultation uniquement. ',
     en: 'Offline · viewing only. ',
@@ -312,106 +168,35 @@ export const catalog = {
     fr: 'Copie à actualiser · consultation uniquement. ',
     en: 'Copy needs refreshing · viewing only. ',
   },
-  'Dernière synchronisation :': {
-    fr: 'Dernière synchronisation :',
-    en: 'Last synchronized:',
-  },
-  'Gérer les données': {
-    fr: 'Gérer les données',
-    en: 'Manage data',
-  },
-  'Votre stock': {
-    fr: 'Votre stock',
-    en: 'Your stock',
-  },
-  'Ajouter un produit': {
-    fr: 'Ajouter un produit',
-    en: 'Add a product',
-  },
-  produits: {
-    fr: 'produits',
-    en: 'products',
-  },
-  'emballages en stock': {
-    fr: 'emballages en stock',
-    en: 'packages in stock',
-  },
-  épuisés: {
-    fr: 'épuisés',
-    en: 'out of stock',
-  },
-  produit: {
-    fr: 'produit',
-    en: 'product',
-  },
-  'à réapprovisionner': {
-    fr: 'à réapprovisionner',
-    en: 'to restock',
-  },
+  'Dernière synchronisation :': { fr: 'Dernière synchronisation :', en: 'Last synchronized:' },
+  'Votre stock': { fr: 'Votre stock', en: 'Your stock' },
+  'Ajouter un produit': { fr: 'Ajouter un produit', en: 'Add a product' },
+  produits: { fr: 'produits', en: 'products' },
+  'emballages en stock': { fr: 'emballages en stock', en: 'packages in stock' },
+  épuisés: { fr: 'épuisés', en: 'out of stock' },
+  produit: { fr: 'produit', en: 'product' },
+  'à réapprovisionner': { fr: 'à réapprovisionner', en: 'to restock' },
   'Un petit tour dans la liste de courses ?': {
     fr: 'Un petit tour dans la liste de courses ?',
     en: 'Time to check the shopping list?',
   },
-  Voir: {
-    fr: 'Voir',
-    en: 'View',
-  },
-  'Rechercher un produit': {
-    fr: 'Rechercher un produit',
-    en: 'Search for a product',
-  },
-  'Rechercher dans votre réserve…': {
-    fr: 'Rechercher dans votre réserve…',
-    en: 'Search your pantry…',
-  },
-  'Effacer la recherche': {
-    fr: 'Effacer la recherche',
-    en: 'Clear search',
-  },
-  'Trier les produits': {
-    fr: 'Trier les produits',
-    en: 'Sort products',
-  },
+  Voir: { fr: 'Voir', en: 'View' },
+  'Rechercher un produit': { fr: 'Rechercher un produit', en: 'Search for a product' },
+  'Effacer la recherche': { fr: 'Effacer la recherche', en: 'Clear search' },
+  'Trier les produits': { fr: 'Trier les produits', en: 'Sort products' },
   'Impossible de mémoriser le tri.': {
     fr: 'Impossible de mémoriser le tri.',
     en: 'Unable to save the sort order.',
   },
-  'Nom A → Z': {
-    fr: 'Nom A → Z',
-    en: 'Name A → Z',
-  },
-  'Modifiés récemment': {
-    fr: 'Modifiés récemment',
-    en: 'Recently changed',
-  },
-  'Filtrer par catégorie': {
-    fr: 'Filtrer par catégorie',
-    en: 'Filter by category',
-  },
-  'Produits en stock': {
-    fr: 'Produits en stock',
-    en: 'Products in stock',
-  },
-  PRODUIT: {
-    fr: 'PRODUIT',
-    en: 'PRODUCT',
-  },
-  'EN STOCK': {
-    fr: 'EN STOCK',
-    en: 'IN STOCK',
-  },
-  Épuisés: {
-    fr: 'Épuisés',
-    en: 'Out of stock',
-  },
-  'Aucun produit trouvé': {
-    fr: 'Aucun produit trouvé',
-    en: 'No products found',
-  },
-  'Votre réserve commence ici': {
-    fr: 'Votre réserve commence ici',
-    en: 'Your pantry starts here',
-  },
+  'Nom A → Z': { fr: 'Nom A → Z', en: 'Name A → Z' },
+  'Modifiés récemment': { fr: 'Modifiés récemment', en: 'Recently changed' },
+  'Filtrer par catégorie': { fr: 'Filtrer par catégorie', en: 'Filter by category' },
+  'Produits en stock': { fr: 'Produits en stock', en: 'Products in stock' },
+  PRODUIT: { fr: 'PRODUIT', en: 'PRODUCT' },
+  'EN STOCK': { fr: 'EN STOCK', en: 'IN STOCK' },
+  Épuisés: { fr: 'Épuisés', en: 'Out of stock' },
+  'Aucun produit trouvé': { fr: 'Aucun produit trouvé', en: 'No products found' },
+  'Votre réserve commence ici': { fr: 'Votre réserve commence ici', en: 'Your pantry starts here' },
   'Essayez un autre nom ou une autre catégorie.': {
     fr: 'Essayez un autre nom ou une autre catégorie.',
     en: 'Try another name or category.',
@@ -420,86 +205,25 @@ export const catalog = {
     fr: 'Ajoutez votre premier produit pour commencer.',
     en: 'Add your first product to get started.',
   },
-  'Voir tous les produits': {
-    fr: 'Voir tous les produits',
-    en: 'View all products',
-  },
+  'Voir tous les produits': { fr: 'Voir tous les produits', en: 'View all products' },
   'Les quantités sont sauvegardées automatiquement.': {
     fr: 'Les quantités sont sauvegardées automatiquement.',
     en: 'Quantities are saved automatically.',
   },
-  'Ajouter avec un code-barres': {
-    fr: 'Ajouter avec un code-barres',
-    en: 'Add with a barcode',
-  },
-  'Scanner de codes-barres': {
-    fr: 'Scanner de codes-barres',
-    en: 'Barcode scanner',
-  },
-  Ajouter: {
-    fr: 'Ajouter',
-    en: 'Add',
-  },
-  Retirer: {
-    fr: 'Retirer',
-    en: 'Remove',
-  },
-  'Diagnostic du scanner': {
-    fr: 'Diagnostic du scanner',
-    en: 'Scanner diagnostics',
-  },
-  Version: {
-    fr: 'Version',
-    en: 'Version',
-  },
-  '· révision synchronisée': {
-    fr: '· révision synchronisée',
-    en: '· synchronized revision',
-  },
-  'Actions locales confirmées :': {
-    fr: 'Actions locales confirmées :',
-    en: 'Confirmed local actions:',
-  },
-  '. Dernière lecture locale :': {
-    fr: '. Dernière lecture locale :',
-    en: '. Last local read:',
-  },
-  présente: {
-    fr: 'présente',
-    en: 'present',
-  },
-  'Ajustement :': {
-    fr: 'Ajustement :',
-    en: 'Adjustment:',
-  },
-  désactivé: {
-    fr: 'désactivé',
-    en: 'disabled',
-  },
-  '. Demande locale :': {
-    fr: '. Demande locale :',
-    en: '. Local request:',
-  },
-  'à vérifier': {
-    fr: 'à vérifier',
-    en: 'to check',
-  },
-  'Saisir un code-barres': {
-    fr: 'Saisir un code-barres',
-    en: 'Enter a barcode',
-  },
-  'Code-barres': {
-    fr: 'Code-barres',
-    en: 'Barcode',
-  },
-  Valider: {
-    fr: 'Valider',
-    en: 'Submit',
-  },
-  'DERNIER PRODUIT': {
-    fr: 'DERNIER PRODUIT',
-    en: 'LAST PRODUCT',
-  },
+  'Ajouter avec un code-barres': { fr: 'Ajouter avec un code-barres', en: 'Add with a barcode' },
+  'Scanner de codes-barres': { fr: 'Scanner de codes-barres', en: 'Barcode scanner' },
+  Ajouter: { fr: 'Ajouter', en: 'Add' },
+  Retirer: { fr: 'Retirer', en: 'Remove' },
+  'Diagnostic du scanner': { fr: 'Diagnostic du scanner', en: 'Scanner diagnostics' },
+  Version: { fr: 'Version', en: 'Version' },
+  présente: { fr: 'présente', en: 'present' },
+  'Ajustement :': { fr: 'Ajustement :', en: 'Adjustment:' },
+  désactivé: { fr: 'désactivé', en: 'disabled' },
+  'à vérifier': { fr: 'à vérifier', en: 'to check' },
+  'Saisir un code-barres': { fr: 'Saisir un code-barres', en: 'Enter a barcode' },
+  'Code-barres': { fr: 'Code-barres', en: 'Barcode' },
+  Valider: { fr: 'Valider', en: 'Submit' },
+  'DERNIER PRODUIT': { fr: 'DERNIER PRODUIT', en: 'LAST PRODUCT' },
   'Augmenter la quantité du dernier scan': {
     fr: 'Augmenter la quantité du dernier scan',
     en: 'Increase the last scan quantity',
@@ -508,37 +232,10 @@ export const catalog = {
     fr: 'Réduire la quantité du dernier scan',
     en: 'Decrease the last scan quantity',
   },
-  'Produit créé sans mouvement. Scannez à nouveau pour ajuster une quantité traitée.': {
-    fr: 'Produit créé sans mouvement. Scannez à nouveau pour ajuster une quantité traitée.',
-    en: 'Product created without a stock movement. Scan again to adjust the processed quantity.',
-  },
-  'Scanner à nouveau': {
-    fr: 'Scanner à nouveau',
-    en: 'Scan again',
-  },
+  'Scanner à nouveau': { fr: 'Scanner à nouveau', en: 'Scan again' },
   'Annuler la dernière opération': {
     fr: 'Annuler la dernière opération',
     en: 'Undo last operation',
-  },
-  'Prêt pour le premier article': {
-    fr: 'Prêt pour le premier article',
-    en: 'Ready for the first item',
-  },
-  'Son stock actualisé apparaîtra ici après validation.': {
-    fr: 'Son stock actualisé apparaîtra ici après validation.',
-    en: 'Its updated stock will appear here after confirmation.',
-  },
-  'ESSAYER AVEC LA DÉMO': {
-    fr: 'ESSAYER AVEC LA DÉMO',
-    en: 'TRY THE DEMO',
-  },
-  'Produit inconnu': {
-    fr: 'Produit inconnu',
-    en: 'Unknown product',
-  },
-  '{0} article{1} pour remplir les étagères.': {
-    fr: '{0} article{1} pour remplir les étagères.',
-    en: '{0} item{1} to fill the shelves.',
   },
   'Tout est prêt pour les prochaines courses.': {
     fr: 'Tout est prêt pour les prochaines courses.',
@@ -548,90 +245,32 @@ export const catalog = {
     fr: 'Article ajouté aux courses.',
     en: 'Item added to shopping.',
   },
-  'Ajouter un article': {
-    fr: 'Ajouter un article',
-    en: 'Add an item',
-  },
-  'Choisir un produit du catalogue ou un article libre': {
-    fr: 'Choisir un produit du catalogue ou un article libre',
-    en: 'Choose a catalogue product or a free-text item',
-  },
-  'Article libre': {
-    fr: 'Article libre',
-    en: 'Free-text item',
-  },
-  Nom: {
-    fr: 'Nom',
-    en: 'Name',
-  },
-  'Nom de l’article libre': {
-    fr: 'Nom de l’article libre',
-    en: 'Free-text item name',
-  },
-  'Ex. Éponges, sacs congélation…': {
-    fr: 'Ex. Éponges, sacs congélation…',
-    en: 'E.g. Sponges, freezer bags…',
-  },
-  Quantité: {
-    fr: 'Quantité',
-    en: 'Quantity',
-  },
-  'Quantité à acheter': {
-    fr: 'Quantité à acheter',
-    en: 'Quantity to buy',
-  },
-  'Liste de courses': {
-    fr: 'Liste de courses',
-    en: 'Shopping list',
-  },
-  Décocher: {
-    fr: 'Décocher',
-    en: 'Uncheck',
-  },
-  'Produit du catalogue': {
-    fr: 'Produit du catalogue',
-    en: 'Catalogue product',
-  },
-  'Une liste toute légère': {
-    fr: 'Une liste toute légère',
-    en: 'A nice light list',
-  },
+  'Article libre': { fr: 'Article libre', en: 'Free-text item' },
+  Nom: { fr: 'Nom', en: 'Name' },
+  Quantité: { fr: 'Quantité', en: 'Quantity' },
+  'Liste de courses': { fr: 'Liste de courses', en: 'Shopping list' },
+  Décocher: { fr: 'Décocher', en: 'Uncheck' },
+  'Produit du catalogue': { fr: 'Produit du catalogue', en: 'Catalogue product' },
+  'Une liste toute légère': { fr: 'Une liste toute légère', en: 'A nice light list' },
   'Ajoutez un article ou choisissez une suggestion.': {
     fr: 'Ajoutez un article ou choisissez une suggestion.',
     en: 'Add an item or choose a suggestion.',
-  },
-  'Articles cochés supprimés.': {
-    fr: 'Articles cochés supprimés.',
-    en: 'Checked items cleared.',
   },
   'Effacer les articles cochés (': {
     fr: 'Effacer les articles cochés (',
     en: 'Clear checked items (',
   },
-  'À réapprovisionner': {
-    fr: 'À réapprovisionner',
-    en: 'To restock',
-  },
+  'À réapprovisionner': { fr: 'À réapprovisionner', en: 'To restock' },
   'D’après les seuils que vous avez choisis.': {
     fr: 'D’après les seuils que vous avez choisis.',
     en: 'Based on your chosen minimum levels.',
   },
-  'en stock · minimum': {
-    fr: 'en stock · minimum',
-    en: 'in stock · minimum',
-  },
-  '{0} ajouté aux courses.': {
-    fr: '{0} ajouté aux courses.',
-    en: '{0} added to shopping.',
-  },
+  'en stock · minimum': { fr: 'en stock · minimum', en: 'in stock · minimum' },
   'Un scan en mode Ajouter réduit les quantités à acheter des produits associés.': {
     fr: 'Un scan en mode Ajouter réduit les quantités à acheter des produits associés.',
     en: 'A scan in Add mode reduces the quantities to buy for linked products.',
   },
-  'Données :': {
-    fr: 'Données :',
-    en: 'Data:',
-  },
+  'Données :': { fr: 'Données :', en: 'Data:' },
   'Open Food Facts et ses contributeurs': {
     fr: 'Open Food Facts et ses contributeurs',
     en: 'Open Food Facts and its contributors',
@@ -640,232 +279,66 @@ export const catalog = {
     fr: 'Réserve privée · actualisation toutes les 5 s.',
     en: 'Private pantry · refresh every 5 s.',
   },
-  'Données de démonstration sur cet appareil.': {
-    fr: 'Données de démonstration sur cet appareil.',
-    en: 'Demo data on this device.',
-  },
-  partagée: {
-    fr: 'partagée',
-    en: 'shared',
-  },
-  démo: {
-    fr: 'démo',
-    en: 'demo',
-  },
-  'Navigation mobile': {
-    fr: 'Navigation mobile',
-    en: 'Mobile navigation',
-  },
-  Annuler: {
-    fr: 'Annuler',
-    en: 'Cancel',
-  },
-  'Fermer le message': {
-    fr: 'Fermer le message',
-    en: 'Dismiss message',
-  },
-  'Nouveau code-barres': {
-    fr: 'Nouveau code-barres',
-    en: 'New barcode',
-  },
-  'Recherche du produit…': {
-    fr: 'Recherche du produit…',
-    en: 'Looking up product…',
-  },
-  'Saisir manuellement': {
-    fr: 'Saisir manuellement',
-    en: 'Enter manually',
-  },
-  enregistré: {
-    fr: 'enregistré',
-    en: 'saved',
-  },
-  créé: {
-    fr: 'créé',
-    en: 'created',
-  },
-  'Supprimer ce produit ?': {
-    fr: 'Supprimer ce produit ?',
-    en: 'Delete this product?',
-  },
-  'La fiche «': {
-    fr: 'La fiche «',
-    en: 'The product “',
-  },
+  partagée: { fr: 'partagée', en: 'shared' },
+  'Navigation mobile': { fr: 'Navigation mobile', en: 'Mobile navigation' },
+  Annuler: { fr: 'Annuler', en: 'Cancel' },
+  'Fermer le message': { fr: 'Fermer le message', en: 'Dismiss message' },
+  'Nouveau code-barres': { fr: 'Nouveau code-barres', en: 'New barcode' },
+  'Recherche du produit…': { fr: 'Recherche du produit…', en: 'Looking up product…' },
+  'Saisir manuellement': { fr: 'Saisir manuellement', en: 'Enter manually' },
+  enregistré: { fr: 'enregistré', en: 'saved' },
+  créé: { fr: 'créé', en: 'created' },
+  'Supprimer ce produit ?': { fr: 'Supprimer ce produit ?', en: 'Delete this product?' },
+  'La fiche «': { fr: 'La fiche «', en: 'The product “' },
   '» et son stock seront supprimés. Les éventuels articles de courses resteront comme articles libres.':
     {
       fr: '» et son stock seront supprimés. Les éventuels articles de courses resteront comme articles libres.',
       en: '” and its stock will be deleted. Any shopping entries will remain as free-text items.',
     },
-  Conserver: {
-    fr: 'Conserver',
-    en: 'Keep',
-  },
-  Supprimer: {
-    fr: 'Supprimer',
-    en: 'Delete',
-  },
-  Préférences: {
-    fr: 'Préférences',
-    en: 'Preferences',
-  },
-  'Compte et réserve': {
-    fr: 'Compte et réserve',
-    en: 'Account and pantry',
-  },
-  'Données de démonstration': {
-    fr: 'Données de démonstration',
-    en: 'Demo data',
-  },
-  'Vos produits et votre liste sont sauvegardés dans ce navigateur. Les modifications sont disponibles hors ligne après le premier chargement de la version compilée.':
-    {
-      fr: 'Vos produits et votre liste sont sauvegardés dans ce navigateur. Les modifications sont disponibles hors ligne après le premier chargement de la version compilée.',
-      en: 'Your products and list are saved in this browser. Changes are available offline after the first load of the built version.',
-    },
-  'Cette démonstration reste sur cet appareil, sans synchronisation. La caméra est disponible en contexte sécurisé. La recherche Open Food Facts est désactivée dans cette démonstration ; elle est disponible dans la réserve connectée.':
-    {
-      fr: 'Cette démonstration reste sur cet appareil, sans synchronisation. La caméra est disponible en contexte sécurisé. La recherche Open Food Facts est désactivée dans cette démonstration ; elle est disponible dans la réserve connectée.',
-      en: 'This demo stays on this device, without synchronization. The camera is available in a secure context. Open Food Facts lookup is disabled in this demo; it is available in the connected pantry.',
-    },
-  'Exporter les données JSON': {
-    fr: 'Exporter les données JSON',
-    en: 'Export JSON data',
-  },
-  'L’export est une sauvegarde brute. La restauration guidée sera ajoutée à une prochaine étape.': {
-    fr: 'L’export est une sauvegarde brute. La restauration guidée sera ajoutée à une prochaine étape.',
-    en: 'This export is a raw backup. Guided restoration will be added in a later phase.',
-  },
-  'Réinitialiser la démonstration': {
-    fr: 'Réinitialiser la démonstration',
-    en: 'Reset demo',
-  },
-  'Quitter la démonstration': {
-    fr: 'Quitter la démonstration',
-    en: 'Exit demo',
-  },
-  'Repartir avec la démonstration ?': {
-    fr: 'Repartir avec la démonstration ?',
-    en: 'Start over with the demo?',
-  },
-  'Les données de ce navigateur seront remplacées par les produits d’exemple. Exportez vos données si vous souhaitez les conserver.':
-    {
-      fr: 'Les données de ce navigateur seront remplacées par les produits d’exemple. Exportez vos données si vous souhaitez les conserver.',
-      en: 'Data in this browser will be replaced with sample products. Export your data if you want to keep it.',
-    },
-  'Démonstration réinitialisée.': {
-    fr: 'Démonstration réinitialisée.',
-    en: 'Demo reset.',
-  },
-  'Impossible d’écrire dans le stockage local.': {
-    fr: 'Impossible d’écrire dans le stockage local.',
-    en: 'Unable to write to local storage.',
-  },
-  Réinitialiser: {
-    fr: 'Réinitialiser',
-    en: 'Reset',
-  },
-  Apparence: {
-    fr: 'Apparence',
-    en: 'Appearance',
-  },
-  Indéterminé: {
-    fr: 'Indéterminé',
-    en: 'Unknown',
-  },
-  'Plein écran temporaire': {
-    fr: 'Plein écran temporaire',
-    en: 'Temporary fullscreen',
-  },
-  'Plein écran': {
-    fr: 'Plein écran',
-    en: 'Fullscreen',
-  },
+  Conserver: { fr: 'Conserver', en: 'Keep' },
+  Supprimer: { fr: 'Supprimer', en: 'Delete' },
+  Préférences: { fr: 'Préférences', en: 'Preferences' },
+  'Compte et réserve': { fr: 'Compte et réserve', en: 'Account and pantry' },
+  Apparence: { fr: 'Apparence', en: 'Appearance' },
+  Indéterminé: { fr: 'Indéterminé', en: 'Unknown' },
+  'Plein écran temporaire': { fr: 'Plein écran temporaire', en: 'Temporary fullscreen' },
+  'Plein écran': { fr: 'Plein écran', en: 'Fullscreen' },
   'Application installée · standard': {
     fr: 'Application installée · standard',
     en: 'Installed app · standard',
   },
-  'Interface réduite': {
-    fr: 'Interface réduite',
-    en: 'Minimal interface',
-  },
-  'Onglet du navigateur': {
-    fr: 'Onglet du navigateur',
-    en: 'Browser tab',
-  },
-  'Version de l’application': {
-    fr: 'Version de l’application',
-    en: 'App version',
-  },
-  'Diagnostic d’affichage': {
-    fr: 'Diagnostic d’affichage',
-    en: 'Display diagnostics',
-  },
-  Compilation: {
-    fr: 'Compilation',
-    en: 'Build',
-  },
-  'Affichage demandé': {
-    fr: 'Affichage demandé',
-    en: 'Requested display',
-  },
-  'Affichage détecté': {
-    fr: 'Affichage détecté',
-    en: 'Detected display',
-  },
-  'Vérification…': {
-    fr: 'Vérification…',
-    en: 'Checking…',
-  },
-  'Vérifier les mises à jour': {
-    fr: 'Vérifier les mises à jour',
-    en: 'Check for updates',
-  },
-  Actualiser: {
-    fr: 'Actualiser',
-    en: 'Update',
-  },
-  'Mise à jour de l’application': {
-    fr: 'Mise à jour de l’application',
-    en: 'App update',
-  },
+  'Interface réduite': { fr: 'Interface réduite', en: 'Minimal interface' },
+  'Onglet du navigateur': { fr: 'Onglet du navigateur', en: 'Browser tab' },
+  'Version de l’application': { fr: 'Version de l’application', en: 'App version' },
+  'Diagnostic d’affichage': { fr: 'Diagnostic d’affichage', en: 'Display diagnostics' },
+  Compilation: { fr: 'Compilation', en: 'Build' },
+  'Affichage demandé': { fr: 'Affichage demandé', en: 'Requested display' },
+  'Affichage détecté': { fr: 'Affichage détecté', en: 'Detected display' },
+  'Vérification…': { fr: 'Vérification…', en: 'Checking…' },
+  'Vérifier les mises à jour': { fr: 'Vérifier les mises à jour', en: 'Check for updates' },
+  Actualiser: { fr: 'Actualiser', en: 'Update' },
+  'Mise à jour de l’application': { fr: 'Mise à jour de l’application', en: 'App update' },
   'Nouvelle version disponible.': {
     fr: 'Nouvelle version disponible.',
     en: 'New version available.',
   },
-  'Plus tard': {
-    fr: 'Plus tard',
-    en: 'Later',
-  },
+  'Plus tard': { fr: 'Plus tard', en: 'Later' },
   'Actualisation de l’application': {
     fr: 'Actualisation de l’application',
     en: 'Updating the app',
   },
-  'Actualisation en cours…': {
-    fr: 'Actualisation en cours…',
-    en: 'Updating…',
-  },
+  'Actualisation en cours…': { fr: 'Actualisation en cours…', en: 'Updating…' },
   'Terminez ou fermez l’aperçu de restauration avant d’actualiser.': {
     fr: 'Terminez ou fermez l’aperçu de restauration avant d’actualiser.',
     en: 'Finish or close the restore preview before updating.',
   },
-  'Sauvegarde de la réserve': {
-    fr: 'Sauvegarde de la réserve',
-    en: 'Pantry backup',
-  },
+  'Sauvegarde de la réserve': { fr: 'Sauvegarde de la réserve', en: 'Pantry backup' },
   'Export privé des produits, quantités, codes et courses. Sans comptes ni secrets. Conservez le fichier hors de Supabase, dans un emplacement personnel protégé : le JSON n’est pas chiffré.':
     {
       fr: 'Export privé des produits, quantités, codes et courses. Sans comptes ni secrets. Conservez le fichier hors de Supabase, dans un emplacement personnel protégé : le JSON n’est pas chiffré.',
       en: 'Private export of products, quantities, barcodes and shopping. No accounts or secrets. Keep the file outside Supabase in a protected personal location: the JSON is not encrypted.',
     },
-  'Les images Open Food Facts restent des références en ligne ; aucune copie d’image n’est incluse. Les photos privées ne sont pas encore disponibles.':
-    {
-      fr: 'Les images Open Food Facts restent des références en ligne ; aucune copie d’image n’est incluse. Les photos privées ne sont pas encore disponibles.',
-      en: 'Open Food Facts images remain online references; no image copies are included. Private photos are not available yet.',
-    },
-  'Exporter la réserve JSON': {
-    fr: 'Exporter la réserve JSON',
-    en: 'Export pantry JSON',
-  },
+  'Exporter la réserve JSON': { fr: 'Exporter la réserve JSON', en: 'Export pantry JSON' },
   'Cet export utilise la dernière copie synchronisée, qui peut être ancienne.': {
     fr: 'Cet export utilise la dernière copie synchronisée, qui peut être ancienne.',
     en: 'This export uses the last synchronized copy, which may be outdated.',
@@ -894,83 +367,38 @@ export const catalog = {
     fr: 'La restauration est réservée au propriétaire de la réserve.',
     en: 'Only the pantry owner can restore data.',
   },
-  'Lecture du fichier…': {
-    fr: 'Lecture du fichier…',
-    en: 'Reading file…',
-  },
-  'Aperçu de remplacement': {
-    fr: 'Aperçu de remplacement',
-    en: 'Replacement preview',
-  },
+  'Lecture du fichier…': { fr: 'Lecture du fichier…', en: 'Reading file…' },
+  'Aperçu de remplacement': { fr: 'Aperçu de remplacement', en: 'Replacement preview' },
   'Le catalogue et toutes les courses actuels seront remplacés. Les quantités seront posées exactement, sans scan ni déduction automatique. Aucun compte ou membre ne sera modifié.':
     {
       fr: 'Le catalogue et toutes les courses actuels seront remplacés. Les quantités seront posées exactement, sans scan ni déduction automatique. Aucun compte ou membre ne sera modifié.',
       en: 'The catalogue and all current shopping entries will be replaced. Quantities will be set exactly, without scanning or automatic deductions. No accounts or members will change.',
     },
-  'Fichier du': {
-    fr: 'Fichier du',
-    en: 'File dated',
-  },
+  'Fichier du': { fr: 'Fichier du', en: 'File dated' },
   'Avant et après restauration': {
     fr: 'Avant et après restauration',
     en: 'Before and after restoration',
   },
-  Données: {
-    fr: 'Données',
-    en: 'Data',
-  },
-  Avant: {
-    fr: 'Avant',
-    en: 'Before',
-  },
-  Après: {
-    fr: 'Après',
-    en: 'After',
-  },
-  Produits: {
-    fr: 'Produits',
-    en: 'Products',
-  },
-  Emballages: {
-    fr: 'Emballages',
-    en: 'Packages',
-  },
-  'Articles de courses': {
-    fr: 'Articles de courses',
-    en: 'Shopping items',
-  },
+  Données: { fr: 'Données', en: 'Data' },
+  Avant: { fr: 'Avant', en: 'Before' },
+  Après: { fr: 'Après', en: 'After' },
+  Produits: { fr: 'Produits', en: 'Products' },
+  Emballages: { fr: 'Emballages', en: 'Packages' },
+  'Articles de courses': { fr: 'Articles de courses', en: 'Shopping items' },
   'Produits et courses qui seront remplacés': {
     fr: 'Produits et courses qui seront remplacés',
     en: 'Products and shopping entries to replace',
   },
-  '· stock': {
-    fr: '· stock',
-    en: '· stock',
-  },
-  '· à acheter': {
-    fr: '· à acheter',
-    en: '· to buy',
-  },
-  coché: {
-    fr: 'coché',
-    en: 'checked',
-  },
-  'non coché': {
-    fr: 'non coché',
-    en: 'unchecked',
-  },
+  '· stock': { fr: '· stock', en: '· stock' },
+  '· à acheter': { fr: '· à acheter', en: '· to buy' },
+  coché: { fr: 'coché', en: 'checked' },
+  'non coché': { fr: 'non coché', en: 'unchecked' },
   'Détail des données à restaurer': {
     fr: 'Détail des données à restaurer',
     en: 'Details of data to restore',
   },
-  '· seuil': {
-    fr: '· seuil',
-    en: '· minimum',
-  },
-  'lié au catalogue': {
-    fr: 'lié au catalogue',
-    en: 'linked to catalogue',
-  },
+  '· seuil': { fr: '· seuil', en: '· minimum' },
+  'lié au catalogue': { fr: 'lié au catalogue', en: 'linked to catalogue' },
   'Tous les identifiants de produits et courses seront recréés ; les liens seront conservés. Un fichier répété remplace les données, il ne les additionne pas.':
     {
       fr: 'Tous les identifiants de produits et courses seront recréés ; les liens seront conservés. Un fichier répété remplace les données, il ne les additionne pas.',
@@ -1008,82 +436,34 @@ export const catalog = {
     fr: 'Remplacer et restaurer la réserve',
     en: 'Replace and restore pantry',
   },
-  'Fermer l’aperçu': {
-    fr: 'Fermer l’aperçu',
-    en: 'Close preview',
-  },
-  'Aperçu de la caméra arrière': {
-    fr: 'Aperçu de la caméra arrière',
-    en: 'Rear camera preview',
-  },
-  'Lecture en pause': {
-    fr: 'Lecture en pause',
-    en: 'Reading paused',
-  },
+  'Fermer l’aperçu': { fr: 'Fermer l’aperçu', en: 'Close preview' },
+  'Aperçu de la caméra arrière': { fr: 'Aperçu de la caméra arrière', en: 'Rear camera preview' },
+  'Lecture en pause': { fr: 'Lecture en pause', en: 'Reading paused' },
   'Placez le code au centre': {
     fr: 'Placez le code au centre',
     en: 'Place the barcode in the centre',
   },
-  'Ouverture de la caméra…': {
-    fr: 'Ouverture de la caméra…',
-    en: 'Opening camera…',
-  },
-  'Caméra en pause': {
-    fr: 'Caméra en pause',
-    en: 'Camera paused',
-  },
+  'Ouverture de la caméra…': { fr: 'Ouverture de la caméra…', en: 'Opening camera…' },
+  'Caméra en pause': { fr: 'Caméra en pause', en: 'Camera paused' },
   'Scannez vos produits à la suite': {
     fr: 'Scannez vos produits à la suite',
     en: 'Scan your products one after another',
   },
-  'Activer la caméra': {
-    fr: 'Activer la caméra',
-    en: 'Enable camera',
-  },
-  'Reprendre la caméra': {
-    fr: 'Reprendre la caméra',
-    en: 'Resume camera',
-  },
-  Arrêter: {
-    fr: 'Arrêter',
-    en: 'Stop',
-  },
-  Lampe: {
-    fr: 'Lampe',
-    en: 'Torch',
-  },
-  Caméra: {
-    fr: 'Caméra',
-    en: 'Camera',
-  },
-  Objectif: {
-    fr: 'Objectif',
-    en: 'Lens',
-  },
-  'Arrière automatique': {
-    fr: 'Arrière automatique',
-    en: 'Automatic rear camera',
-  },
+  'Activer la caméra': { fr: 'Activer la caméra', en: 'Enable camera' },
+  'Reprendre la caméra': { fr: 'Reprendre la caméra', en: 'Resume camera' },
+  Arrêter: { fr: 'Arrêter', en: 'Stop' },
+  Lampe: { fr: 'Lampe', en: 'Torch' },
+  Caméra: { fr: 'Caméra', en: 'Camera' },
+  Objectif: { fr: 'Objectif', en: 'Lens' },
+  'Arrière automatique': { fr: 'Arrière automatique', en: 'Automatic rear camera' },
   'Activez la caméra pour choisir un objectif.': {
     fr: 'Activez la caméra pour choisir un objectif.',
     en: 'Enable the camera to choose a lens.',
   },
-  'Retirer un {0}': {
-    fr: 'Retirer un {0}',
-    en: 'Remove one {0}',
-  },
-  'Quantité indisponible': {
-    fr: 'Quantité indisponible',
-    en: 'Quantity unavailable',
-  },
-  'Ajouter un {0}': {
-    fr: 'Ajouter un {0}',
-    en: 'Add one {0}',
-  },
-  'Modifier le produit': {
-    fr: 'Modifier le produit',
-    en: 'Edit product',
-  },
+  'Retirer un {0}': { fr: 'Retirer un {0}', en: 'Remove one {0}' },
+  'Quantité indisponible': { fr: 'Quantité indisponible', en: 'Quantity unavailable' },
+  'Ajouter un {0}': { fr: 'Ajouter un {0}', en: 'Add one {0}' },
+  'Modifier le produit': { fr: 'Modifier le produit', en: 'Edit product' },
   'Ce produit n’est pas encore dans votre réserve.': {
     fr: 'Ce produit n’est pas encore dans votre réserve.',
     en: 'This product is not in your pantry yet.',
@@ -1117,97 +497,37 @@ export const catalog = {
     fr: 'Recherche indisponible. Vous pouvez saisir le produit.',
     en: 'Lookup unavailable. You can enter the product manually.',
   },
-  'Conditionnement indiqué :': {
-    fr: 'Conditionnement indiqué :',
-    en: 'Reported package size:',
-  },
-  ' · à vérifier': {
-    fr: ' · à vérifier',
-    en: ' · please check',
-  },
-  'Nom du produit': {
-    fr: 'Nom du produit',
-    en: 'Product name',
-  },
-  Marque: {
-    fr: 'Marque',
-    en: 'Brand',
-  },
-  facultatif: {
-    fr: 'facultatif',
-    en: 'optional',
-  },
-  Catégorie: {
-    fr: 'Catégorie',
-    en: 'Category',
-  },
-  Conditionnement: {
-    fr: 'Conditionnement',
-    en: 'Package size',
-  },
-  Unité: {
-    fr: 'Unité',
-    en: 'Unit',
-  },
-  'Quantité en stock': {
-    fr: 'Quantité en stock',
-    en: 'Quantity in stock',
-  },
+  'Conditionnement indiqué :': { fr: 'Conditionnement indiqué :', en: 'Reported package size:' },
+  ' · à vérifier': { fr: ' · à vérifier', en: ' · please check' },
+  'Nom du produit': { fr: 'Nom du produit', en: 'Product name' },
+  Marque: { fr: 'Marque', en: 'Brand' },
+  facultatif: { fr: 'facultatif', en: 'optional' },
+  Catégorie: { fr: 'Catégorie', en: 'Category' },
+  Conditionnement: { fr: 'Conditionnement', en: 'Package size' },
+  Unité: { fr: 'Unité', en: 'Unit' },
+  'Quantité en stock': { fr: 'Quantité en stock', en: 'Quantity in stock' },
   'Modifiez le stock avec les boutons + et − de l’écran Stock.': {
     fr: 'Modifiez le stock avec les boutons + et − de l’écran Stock.',
     en: 'Change stock using the + and − buttons on the Stock screen.',
   },
-  'Me signaler un stock bas': {
-    fr: 'Me signaler un stock bas',
-    en: 'Notify me of low stock',
-  },
+  'Me signaler un stock bas': { fr: 'Me signaler un stock bas', en: 'Notify me of low stock' },
   'Seuil minimum (emballages)': {
     fr: 'Seuil minimum (emballages)',
     en: 'Minimum level (packages)',
   },
-  Photo: {
-    fr: 'Photo',
-    en: 'Photo',
-  },
-  'facultatif · JPG, PNG ou WebP, 500 Ko max.': {
-    fr: 'facultatif · JPG, PNG ou WebP, 500 Ko max.',
-    en: 'optional · JPG, PNG or WebP, 500 KB max.',
-  },
-  'Choisissez une image JPG, PNG ou WebP de moins de 500 Ko.': {
-    fr: 'Choisissez une image JPG, PNG ou WebP de moins de 500 Ko.',
-    en: 'Choose a JPG, PNG or WebP image smaller than 500 KB.',
-  },
+  Photo: { fr: 'Photo', en: 'Photo' },
   'Impossible de lire cette image.': {
     fr: 'Impossible de lire cette image.',
     en: 'Unable to read this image.',
   },
-  'Ajout de photos personnelles indisponible en mode partagé pour le moment.': {
-    fr: 'Ajout de photos personnelles indisponible en mode partagé pour le moment.',
-    en: 'Personal photo uploads are currently unavailable in shared mode.',
-  },
-  'Retirer la photo': {
-    fr: 'Retirer la photo',
-    en: 'Remove photo',
-  },
-  Enregistrer: {
-    fr: 'Enregistrer',
-    en: 'Save',
-  },
-  Féculents: {
-    fr: 'Féculents',
-    en: 'Starches',
-  },
-  Légumineuses: {
-    fr: 'Légumineuses',
-    en: 'Pulses',
-  },
-  Épicerie: {
-    fr: 'Épicerie',
-    en: 'Groceries',
-  },
-  'OFF · désactivé dans la démonstration': {
-    fr: 'OFF · désactivé dans la démonstration',
-    en: 'OFF · disabled in demo',
+  'Retirer la photo': { fr: 'Retirer la photo', en: 'Remove photo' },
+  Enregistrer: { fr: 'Enregistrer', en: 'Save' },
+  Féculents: { fr: 'Féculents', en: 'Starches' },
+  Légumineuses: { fr: 'Légumineuses', en: 'Pulses' },
+  Épicerie: { fr: 'Épicerie', en: 'Groceries' },
+  'OFF · recherche non configurée': {
+    fr: 'OFF · recherche non configurée',
+    en: 'OFF · lookup not configured',
   },
   'OFF · connexion à vérifier': {
     fr: 'OFF · connexion à vérifier',
@@ -1221,10 +541,7 @@ export const catalog = {
     fr: 'Open Food Facts temporairement limité',
     en: 'Open Food Facts temporarily rate-limited',
   },
-  'OFF · aucun délai connu': {
-    fr: 'OFF · aucun délai connu',
-    en: 'OFF · no known delay',
-  },
+  'OFF · aucun délai connu': { fr: 'OFF · aucun délai connu', en: 'OFF · no known delay' },
   'OFF · délai vérifié à la recherche': {
     fr: 'OFF · délai vérifié à la recherche',
     en: 'OFF · delay checked on lookup',
@@ -1234,14 +551,8 @@ export const catalog = {
       fr: 'Le créneau est commun aux deux appareils et vérifié par le serveur à chaque recherche. Un produit connu ne dépend pas d’OFF.',
       en: 'The slot is shared between both devices and checked by the server on every lookup. Known products do not depend on OFF.',
     },
-  'Reprise estimée à {0}': {
-    fr: 'Reprise estimée à {0}',
-    en: 'Estimated resumption at {0}',
-  },
-  pièce: {
-    fr: 'pièce',
-    en: 'piece',
-  },
+  'Reprise estimée à {0}': { fr: 'Reprise estimée à {0}', en: 'Estimated resumption at {0}' },
+  pièce: { fr: 'pièce', en: 'piece' },
   'Sauvegarde invalide ou version non prise en charge. Aucun changement appliqué.': {
     fr: 'Sauvegarde invalide ou version non prise en charge. Aucun changement appliqué.',
     en: 'Invalid backup or unsupported version. No changes applied.',
@@ -1274,10 +585,7 @@ export const catalog = {
     fr: 'Le dernier scan a été invalidé par une autre modification. Scannez à nouveau.',
     en: 'The last scan was invalidated by another change. Scan again.',
   },
-  'Donnez un nom au produit.': {
-    fr: 'Donnez un nom au produit.',
-    en: 'Give the product a name.',
-  },
+  'Donnez un nom au produit.': { fr: 'Donnez un nom au produit.', en: 'Give the product a name.' },
   'Le conditionnement doit être supérieur à zéro.': {
     fr: 'Le conditionnement doit être supérieur à zéro.',
     en: 'Package size must be greater than zero.',
@@ -1290,10 +598,7 @@ export const catalog = {
     fr: 'Ce code-barres appartient déjà à un autre produit.',
     en: 'This barcode already belongs to another product.',
   },
-  'Saisissez un article.': {
-    fr: 'Saisissez un article.',
-    en: 'Enter an item.',
-  },
+  'Saisissez un article.': { fr: 'Saisissez un article.', en: 'Enter an item.' },
   'Ajoutez au moins un emballage.': {
     fr: 'Ajoutez au moins un emballage.',
     en: 'Add at least one package.',
@@ -1354,22 +659,12 @@ export const catalog = {
     fr: 'Actualisation impossible. Réessayez sans effacer les données.',
     en: 'Unable to update. Try again without clearing data.',
   },
-  Paramètres: {
-    fr: 'Paramètres',
-    en: 'Settings',
-  },
-  'Essayer la démonstration sur cet appareil': {
-    fr: 'Essayer la démonstration sur cet appareil',
-    en: 'Try the demo on this device',
-  },
+  Paramètres: { fr: 'Paramètres', en: 'Settings' },
   'Attendez la fin de la connexion avant d’actualiser.': {
     fr: 'Attendez la fin de la connexion avant d’actualiser.',
     en: 'Wait for sign-in to finish before updating.',
   },
-  'Créer votre compte.': {
-    fr: 'Créer votre compte.',
-    en: 'Create your account.',
-  },
+  'Créer votre compte.': { fr: 'Créer votre compte.', en: 'Create your account.' },
   'Connectez-vous avec l’adresse invitée pour rejoindre la réserve.': {
     fr: 'Connectez-vous avec l’adresse invitée pour rejoindre la réserve.',
     en: 'Sign in with the invited email address to join the pantry.',
@@ -1379,14 +674,8 @@ export const catalog = {
       fr: 'Connexion non configurée. Démarrez Supabase puis configurez l’environnement local comme indiqué dans le README.',
       en: 'Connection not configured. Start Supabase and configure the local environment as described in the README.',
     },
-  Email: {
-    fr: 'Email',
-    en: 'Email',
-  },
-  'Mot de passe': {
-    fr: 'Mot de passe',
-    en: 'Password',
-  },
+  Email: { fr: 'Email', en: 'Email' },
+  'Mot de passe': { fr: 'Mot de passe', en: 'Password' },
   '12 caractères minimum, avec majuscule, minuscule et chiffre.': {
     fr: '12 caractères minimum, avec majuscule, minuscule et chiffre.',
     en: 'At least 12 characters, including uppercase, lowercase and a number.',
@@ -1396,26 +685,11 @@ export const catalog = {
       fr: 'Vérifiez votre boîte email pour confirmer votre adresse. Si vous avez une invitation, rouvrez son lien après confirmation.',
       en: 'Check your email to confirm your address. If you have an invitation, reopen its link after confirmation.',
     },
-  'Veuillez patienter…': {
-    fr: 'Veuillez patienter…',
-    en: 'Please wait…',
-  },
-  'Créer mon compte': {
-    fr: 'Créer mon compte',
-    en: 'Create my account',
-  },
-  'Se connecter': {
-    fr: 'Se connecter',
-    en: 'Sign in',
-  },
-  'J’ai déjà un compte': {
-    fr: 'J’ai déjà un compte',
-    en: 'I already have an account',
-  },
-  'Créer un compte': {
-    fr: 'Créer un compte',
-    en: 'Create an account',
-  },
+  'Veuillez patienter…': { fr: 'Veuillez patienter…', en: 'Please wait…' },
+  'Créer mon compte': { fr: 'Créer mon compte', en: 'Create my account' },
+  'Se connecter': { fr: 'Se connecter', en: 'Sign in' },
+  'J’ai déjà un compte': { fr: 'J’ai déjà un compte', en: 'I already have an account' },
+  'Créer un compte': { fr: 'Créer un compte', en: 'Create an account' },
   'Accès réservé aux comptes autorisés.': {
     fr: 'Accès réservé aux comptes autorisés.',
     en: 'Access restricted to authorized accounts.',
@@ -1440,22 +714,13 @@ export const catalog = {
     fr: 'Terminez la saisie du nom de réserve avant d’actualiser.',
     en: 'Finish entering the pantry name before updating.',
   },
-  'Votre réserve.': {
-    fr: 'Votre réserve.',
-    en: 'Your pantry.',
-  },
+  'Votre réserve.': { fr: 'Votre réserve.', en: 'Your pantry.' },
   'Chargement de vos réserves…': {
     fr: 'Chargement de vos réserves…',
     en: 'Loading your pantries…',
   },
-  Réessayer: {
-    fr: 'Réessayer',
-    en: 'Try again',
-  },
-  'Rejoindre la réserve': {
-    fr: 'Rejoindre la réserve',
-    en: 'Join the pantry',
-  },
+  Réessayer: { fr: 'Réessayer', en: 'Try again' },
+  'Rejoindre la réserve': { fr: 'Rejoindre la réserve', en: 'Join the pantry' },
   'Vous faites déjà partie de cette réserve.': {
     fr: 'Vous faites déjà partie de cette réserve.',
     en: 'You already belong to this pantry.',
@@ -1464,46 +729,19 @@ export const catalog = {
     fr: 'L’invitation doit correspondre à votre adresse email confirmée.',
     en: 'The invitation must match your confirmed email address.',
   },
-  'Ouvrir la réserve': {
-    fr: 'Ouvrir la réserve',
-    en: 'Open pantry',
-  },
-  'Accepter l’invitation': {
-    fr: 'Accepter l’invitation',
-    en: 'Accept invitation',
-  },
-  'Ignorer cette invitation': {
-    fr: 'Ignorer cette invitation',
-    en: 'Ignore this invitation',
-  },
-  'Création à vérifier': {
-    fr: 'Création à vérifier',
-    en: 'Creation to check',
-  },
-  'Créer une réserve vide': {
-    fr: 'Créer une réserve vide',
-    en: 'Create an empty pantry',
-  },
-  'Nom de la réserve': {
-    fr: 'Nom de la réserve',
-    en: 'Pantry name',
-  },
-  'Reprendre la création': {
-    fr: 'Reprendre la création',
-    en: 'Resume creation',
-  },
-  'Créer la réserve': {
-    fr: 'Créer la réserve',
-    en: 'Create pantry',
-  },
+  'Ouvrir la réserve': { fr: 'Ouvrir la réserve', en: 'Open pantry' },
+  'Accepter l’invitation': { fr: 'Accepter l’invitation', en: 'Accept invitation' },
+  'Ignorer cette invitation': { fr: 'Ignorer cette invitation', en: 'Ignore this invitation' },
+  'Création à vérifier': { fr: 'Création à vérifier', en: 'Creation to check' },
+  'Créer une réserve vide': { fr: 'Créer une réserve vide', en: 'Create an empty pantry' },
+  'Nom de la réserve': { fr: 'Nom de la réserve', en: 'Pantry name' },
+  'Reprendre la création': { fr: 'Reprendre la création', en: 'Resume creation' },
+  'Créer la réserve': { fr: 'Créer la réserve', en: 'Create pantry' },
   'Aucune réserve accessible. Contactez la personne qui administre votre réserve.': {
     fr: 'Aucune réserve accessible. Contactez la personne qui administre votre réserve.',
     en: 'No accessible pantry. Contact the person who administers your pantry.',
   },
-  'Se déconnecter': {
-    fr: 'Se déconnecter',
-    en: 'Sign out',
-  },
+  'Se déconnecter': { fr: 'Se déconnecter', en: 'Sign out' },
   'Terminez ou vérifiez l’invitation avant d’actualiser.': {
     fr: 'Terminez ou vérifiez l’invitation avant d’actualiser.',
     en: 'Finish or check the invitation before updating.',
@@ -1512,31 +750,16 @@ export const catalog = {
     fr: 'Terminez l’invitation ou fermez les réglages avant d’actualiser.',
     en: 'Finish the invitation or close settings before updating.',
   },
-  'Autre membre': {
-    fr: 'Autre membre',
-    en: 'Other member',
-  },
-  Propriétaire: {
-    fr: 'Propriétaire',
-    en: 'Owner',
-  },
+  'Autre membre': { fr: 'Autre membre', en: 'Other member' },
+  Propriétaire: { fr: 'Propriétaire', en: 'Owner' },
   'L’invitation a été créée, mais son lien n’est plus disponible. Générez un nouveau lien pour remplacer le précédent.':
     {
       fr: 'L’invitation a été créée, mais son lien n’est plus disponible. Générez un nouveau lien pour remplacer le précédent.',
       en: 'The invitation was created, but its link is no longer available. Generate a new link to replace the previous one.',
     },
-  'Inviter une personne': {
-    fr: 'Inviter une personne',
-    en: 'Invite someone',
-  },
-  'Email du destinataire': {
-    fr: 'Email du destinataire',
-    en: 'Recipient email',
-  },
-  'Reprendre l’invitation': {
-    fr: 'Reprendre l’invitation',
-    en: 'Resume invitation',
-  },
+  'Inviter une personne': { fr: 'Inviter une personne', en: 'Invite someone' },
+  'Email du destinataire': { fr: 'Email du destinataire', en: 'Recipient email' },
+  'Reprendre l’invitation': { fr: 'Reprendre l’invitation', en: 'Resume invitation' },
   'Générer un lien d’invitation': {
     fr: 'Générer un lien d’invitation',
     en: 'Generate invitation link',
@@ -1545,39 +768,21 @@ export const catalog = {
     fr: 'Valable 24 h pour cette adresse. Un nouveau lien remplace les précédents.',
     en: 'Valid for 24 hours for this address. A new link replaces previous links.',
   },
-  'Lien temporaire': {
-    fr: 'Lien temporaire',
-    en: 'Temporary link',
-  },
-  'Lien copié.': {
-    fr: 'Lien copié.',
-    en: 'Link copied.',
-  },
+  'Lien temporaire': { fr: 'Lien temporaire', en: 'Temporary link' },
+  'Lien copié.': { fr: 'Lien copié.', en: 'Link copied.' },
   'Copie impossible. Sélectionnez et copiez le lien.': {
     fr: 'Copie impossible. Sélectionnez et copiez le lien.',
     en: 'Unable to copy. Select and copy the link.',
   },
-  'Copier le lien': {
-    fr: 'Copier le lien',
-    en: 'Copy link',
-  },
-  'Rejoindre ma réserve': {
-    fr: 'Rejoindre ma réserve',
-    en: 'Join my pantry',
-  },
-  Partager: {
-    fr: 'Partager',
-    en: 'Share',
-  },
+  'Copier le lien': { fr: 'Copier le lien', en: 'Copy link' },
+  'Rejoindre ma réserve': { fr: 'Rejoindre ma réserve', en: 'Join my pantry' },
+  Partager: { fr: 'Partager', en: 'Share' },
   'Le dernier stock et les courses sont conservés dans ce navigateur pour consultation hors ligne, sans modification possible. Sur un appareil partagé, déconnectez-vous pour effacer cette copie privée. Les données locales ne sont pas chiffrées par l’application.':
     {
       fr: 'Le dernier stock et les courses sont conservés dans ce navigateur pour consultation hors ligne, sans modification possible. Sur un appareil partagé, déconnectez-vous pour effacer cette copie privée. Les données locales ne sont pas chiffrées par l’application.',
       en: 'The last stock and shopping list are kept in this browser for offline viewing, without editing. On a shared device, sign out to erase this private copy. Local data is not encrypted by the app.',
     },
-  'Chargement du stock…': {
-    fr: 'Chargement du stock…',
-    en: 'Loading stock…',
-  },
+  'Chargement du stock…': { fr: 'Chargement du stock…', en: 'Loading stock…' },
   'La réserve est indisponible.': {
     fr: 'La réserve est indisponible.',
     en: 'The pantry is unavailable.',
@@ -1599,22 +804,13 @@ export const catalog = {
     fr: 'Le stockage privé est indisponible sur cet appareil.',
     en: 'Private storage is unavailable on this device.',
   },
-  'Lien indisponible.': {
-    fr: 'Lien indisponible.',
-    en: 'Link unavailable.',
-  },
-  Continuer: {
-    fr: 'Continuer',
-    en: 'Continue',
-  },
+  'Lien indisponible.': { fr: 'Lien indisponible.', en: 'Link unavailable.' },
+  Continuer: { fr: 'Continuer', en: 'Continue' },
   'Confirmation de votre adresse…': {
     fr: 'Confirmation de votre adresse…',
     en: 'Confirming your address…',
   },
-  'Vérification de la session…': {
-    fr: 'Vérification de la session…',
-    en: 'Checking session…',
-  },
+  'Vérification de la session…': { fr: 'Vérification de la session…', en: 'Checking session…' },
   'Connexion à vérifier. Réessayez.': {
     fr: 'Connexion à vérifier. Réessayez.',
     en: 'Connection needs checking. Try again.',
@@ -1629,22 +825,6 @@ export const catalog = {
       fr: 'Export trop volumineux pour une restauration utilisateur (2 Mo maximum). Utilisez la sauvegarde administrative.',
       en: 'Export too large for a user restore (2 MB maximum). Use the administrative backup.',
     },
-  'La sauvegarde locale est illisible.': {
-    fr: 'La sauvegarde locale est illisible.',
-    en: 'The local backup is unreadable.',
-  },
-  'La sauvegarde contient un produit invalide.': {
-    fr: 'La sauvegarde contient un produit invalide.',
-    en: 'The backup contains an invalid product.',
-  },
-  'La sauvegarde contient un article de courses invalide.': {
-    fr: 'La sauvegarde contient un article de courses invalide.',
-    en: 'The backup contains an invalid shopping item.',
-  },
-  'Les données ont changé dans un autre onglet. Rechargez la page.': {
-    fr: 'Les données ont changé dans un autre onglet. Rechargez la page.',
-    en: 'Data changed in another tab. Reload the page.',
-  },
   'Sauge clair': { fr: 'Sauge clair', en: 'Light sage' },
   'Maison Sacré bleu': { fr: 'Maison Sacré bleu', en: 'Maison Sacré bleu' },
   'Maison Nuit': { fr: 'Maison Nuit', en: 'Maison Night' },
@@ -1823,42 +1003,18 @@ export const catalog = {
       fr: '{0} La fiche créée est conservée. Fermez ce formulaire puis scannez son code pour réessayer le mouvement.',
       en: '{0} The created product is retained. Close this form and scan its barcode to retry the movement.',
     },
-  'Quantité mise à jour.': {
-    fr: 'Quantité mise à jour.',
-    en: 'Quantity updated.',
-  },
-  'Restauration terminée.': {
-    fr: 'Restauration terminée.',
-    en: 'Restoration complete.',
-  },
-  'Un exemplaire ajouté.': {
-    fr: 'Un exemplaire ajouté.',
-    en: 'One package added.',
-  },
-  'Un exemplaire retiré.': {
-    fr: 'Un exemplaire retiré.',
-    en: 'One package removed.',
-  },
+  'Quantité mise à jour.': { fr: 'Quantité mise à jour.', en: 'Quantity updated.' },
+  'Restauration terminée.': { fr: 'Restauration terminée.', en: 'Restoration complete.' },
+  'Un exemplaire ajouté.': { fr: 'Un exemplaire ajouté.', en: 'One package added.' },
+  'Un exemplaire retiré.': { fr: 'Un exemplaire retiré.', en: 'One package removed.' },
   'Quantité du scan mise à jour.': {
     fr: 'Quantité du scan mise à jour.',
     en: 'Scan quantity updated.',
   },
-  'Dernier scan annulé.': {
-    fr: 'Dernier scan annulé.',
-    en: 'Last scan undone.',
-  },
-  'Courses mises à jour.': {
-    fr: 'Courses mises à jour.',
-    en: 'Shopping updated.',
-  },
-  'Article supprimé.': {
-    fr: 'Article supprimé.',
-    en: 'Item deleted.',
-  },
-  'Articles cochés retirés.': {
-    fr: 'Articles cochés retirés.',
-    en: 'Checked items removed.',
-  },
+  'Dernier scan annulé.': { fr: 'Dernier scan annulé.', en: 'Last scan undone.' },
+  'Courses mises à jour.': { fr: 'Courses mises à jour.', en: 'Shopping updated.' },
+  'Article supprimé.': { fr: 'Article supprimé.', en: 'Item deleted.' },
+  'Articles cochés retirés.': { fr: 'Articles cochés retirés.', en: 'Checked items removed.' },
   'Caméra refusée. Autorisez-la dans les réglages du navigateur, puis réessayez.': {
     fr: 'Caméra refusée. Autorisez-la dans les réglages du navigateur, puis réessayez.',
     en: 'Camera access denied. Allow it in your browser settings, then try again.',
@@ -1879,10 +1035,6 @@ export const catalog = {
     fr: 'La caméra nécessite une connexion HTTPS sécurisée et un navigateur compatible.',
     en: 'The camera requires a secure HTTPS connection and a compatible browser.',
   },
-  'Caméra {0}': {
-    fr: 'Caméra {0}',
-    en: 'Camera {0}',
-  },
   'Impossible de mémoriser la caméra. Le choix précédent est conservé.': {
     fr: 'Impossible de mémoriser la caméra. Le choix précédent est conservé.',
     en: 'Unable to save the camera. The previous choice is retained.',
@@ -1891,87 +1043,25 @@ export const catalog = {
     fr: 'Lampe indisponible sur cet appareil.',
     en: 'Torch unavailable on this device.',
   },
-  'Canvas indisponible.': {
-    fr: 'Canvas indisponible.',
-    en: 'Canvas unavailable.',
-  },
-  Stock: {
-    fr: 'Stock',
-    en: 'Stock',
-  },
-  Scanner: {
-    fr: 'Scanner',
-    en: 'Scanner',
-  },
-  Tout: {
-    fr: 'Tout',
-    en: 'All',
-  },
-  Conserves: {
-    fr: 'Conserves',
-    en: 'Canned food',
-  },
-  Autres: {
-    fr: 'Autres',
-    en: 'Other',
-  },
-
-  Vous: {
-    fr: 'Vous',
-    en: 'You',
-  },
-  Membre: {
-    fr: 'Membre',
-    en: 'Member',
-  },
-  Fermer: {
-    fr: 'Fermer',
-    en: 'Close',
-  },
-  Cocher: {
-    fr: 'Cocher',
-    en: 'Check',
-  },
-  'Recherche OFF dans': {
-    fr: 'Recherche OFF dans',
-    en: 'OFF lookup in',
-  },
-  'Ex. Pois chiches': {
-    fr: 'Ex. Pois chiches',
-    en: 'E.g. Chickpeas',
-  },
-  'Ex. Bonduelle': {
-    fr: 'Ex. Bonduelle',
-    en: 'E.g. Bonduelle',
-  },
-  '13 chiffres…': {
-    fr: '13 chiffres…',
-    en: '13 digits…',
-  },
-  ' · Photo ': {
-    fr: ' · Photo ',
-    en: ' · Photo ',
-  },
-  'Modifier {0}': {
-    fr: 'Modifier {0}',
-    en: 'Edit {0}',
-  },
-  'Supprimer {0}': {
-    fr: 'Supprimer {0}',
-    en: 'Delete {0}',
-  },
-  '{0} emballages': {
-    fr: '{0} emballages',
-    en: '{0} packages',
-  },
-  '{0} en stock': {
-    fr: '{0} en stock',
-    en: '{0} in stock',
-  },
-  Langue: {
-    fr: 'Langue',
-    en: 'Language',
-  },
+  'Canvas indisponible.': { fr: 'Canvas indisponible.', en: 'Canvas unavailable.' },
+  Stock: { fr: 'Stock', en: 'Stock' },
+  Scanner: { fr: 'Scanner', en: 'Scanner' },
+  Tout: { fr: 'Tout', en: 'All' },
+  Conserves: { fr: 'Conserves', en: 'Canned food' },
+  Autres: { fr: 'Autres', en: 'Other' },
+  Vous: { fr: 'Vous', en: 'You' },
+  Membre: { fr: 'Membre', en: 'Member' },
+  Fermer: { fr: 'Fermer', en: 'Close' },
+  Cocher: { fr: 'Cocher', en: 'Check' },
+  'Recherche OFF dans': { fr: 'Recherche OFF dans', en: 'OFF lookup in' },
+  'Ex. Pois chiches': { fr: 'Ex. Pois chiches', en: 'E.g. Chickpeas' },
+  'Ex. Bonduelle': { fr: 'Ex. Bonduelle', en: 'E.g. Bonduelle' },
+  '13 chiffres…': { fr: '13 chiffres…', en: '13 digits…' },
+  ' · Photo ': { fr: ' · Photo ', en: ' · Photo ' },
+  'Supprimer {0}': { fr: 'Supprimer {0}', en: 'Delete {0}' },
+  '{0} emballages': { fr: '{0} emballages', en: '{0} packages' },
+  '{0} en stock': { fr: '{0} en stock', en: '{0} in stock' },
+  Langue: { fr: 'Langue', en: 'Language' },
   'Impossible de mémoriser la langue. Elle reste active pour cette session.': {
     fr: 'Impossible de mémoriser la langue. Elle reste active pour cette session.',
     en: 'Unable to save the language. It remains active for this session.',
@@ -1992,84 +1082,16 @@ export const catalog = {
     fr: 'Connectez-vous pour retrouver votre stock et vos courses.',
     en: 'Sign in to see your stock and shopping.',
   },
-  jamais: {
-    fr: 'jamais',
-    en: 'never',
-  },
-  aucune: {
-    fr: 'aucune',
-    en: 'none',
-  },
-  actif: {
-    fr: 'actif',
-    en: 'enabled',
-  },
-  aucun: {
-    fr: 'aucun',
-    en: 'none',
-  },
-  emballage: {
-    fr: 'emballage',
-    en: 'package',
-  },
-  emballages: {
-    fr: 'emballages',
-    en: 'packages',
-  },
-  'Supprimer {0} des courses': {
-    fr: 'Supprimer {0} des courses',
-    en: 'Remove {0} from shopping',
-  },
-  '{0} enregistré · {1} en stock': {
-    fr: '{0} enregistré · {1} en stock',
-    en: '{0} saved · {1} in stock',
-  },
-  '{0} créé · {1} en stock': {
-    fr: '{0} créé · {1} en stock',
-    en: '{0} created · {1} in stock',
-  },
-  '{0} exemplaire ajouté': {
-    fr: '{0} exemplaire ajouté',
-    en: '{0} package added',
-  },
-  '{0} exemplaires ajoutés': {
-    fr: '{0} exemplaires ajoutés',
-    en: '{0} packages added',
-  },
-  '{0} exemplaire retiré': {
-    fr: '{0} exemplaire retiré',
-    en: '{0} package removed',
-  },
-  '{0} exemplaires retirés': {
-    fr: '{0} exemplaires retirés',
-    en: '{0} packages removed',
-  },
-  '{0} {1}': {
-    fr: '{0} {1}',
-    en: '{0} {1}',
-  },
-  'en cours': {
-    fr: 'en cours',
-    en: 'in progress',
-  },
-  'Enregistrement…': {
-    fr: 'Enregistrement…',
-    en: 'Saving…',
-  },
-  'Ex. 8076802085738': {
-    fr: 'Ex. 8076802085738',
-    en: 'E.g. 8076802085738',
-  },
-  ' · Photos ': {
-    fr: ' · Photos ',
-    en: ' · Photos ',
-  },
-  possible: {
-    fr: 'possible',
-    en: 'possible',
-  },
-  Standard: {
-    fr: 'Standard',
-    en: 'Standard',
-  },
+  jamais: { fr: 'jamais', en: 'never' },
+  aucune: { fr: 'aucune', en: 'none' },
+  aucun: { fr: 'aucun', en: 'none' },
+  emballage: { fr: 'emballage', en: 'package' },
+  emballages: { fr: 'emballages', en: 'packages' },
+  'Supprimer {0} des courses': { fr: 'Supprimer {0} des courses', en: 'Remove {0} from shopping' },
+  'en cours': { fr: 'en cours', en: 'in progress' },
+  'Enregistrement…': { fr: 'Enregistrement…', en: 'Saving…' },
+  'Ex. 8076802085738': { fr: 'Ex. 8076802085738', en: 'E.g. 8076802085738' },
+  ' · Photos ': { fr: ' · Photos ', en: ' · Photos ' },
+  possible: { fr: 'possible', en: 'possible' },
+  Standard: { fr: 'Standard', en: 'Standard' },
 } as const;

@@ -91,10 +91,10 @@ try {
   await page.getByRole('button', { name: 'Paramètres', exact: true }).click();
   await lang().selectOption('en');
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.reload();
-  await page.getByRole('button', { name: 'Try the demo on this device', exact: true }).click();
+  // The signed-in app runs on the in-memory reserve fixture (same origin, same preferences).
+  await page.goto(origin + '/scripts/browser/polish-harness.html');
   await page.getByRole('heading', { name: 'Your stock' }).waitFor();
-  const before = await page.evaluate(() => localStorage.getItem('app-reserve.local.v1'));
+  const before = await page.evaluate(() => JSON.stringify(window.fixture.state()));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await lang().selectOption('fr');
   await page.getByRole('heading', { name: 'Préférences', exact: true }).waitFor();
@@ -125,7 +125,7 @@ try {
   // Switching language must retain the dirty draft until an explicit discard.
   await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
   assert.equal(
-    await page.evaluate(() => localStorage.getItem('app-reserve.local.v1')),
+    await page.evaluate(() => JSON.stringify(window.fixture.state())),
     before,
     'Language changes never mutate inventory',
   );
@@ -145,8 +145,8 @@ try {
   await fits();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await fits();
-  await page.getByText('Demo data', { exact: true }).click();
-  await page.getByRole('button', { name: 'Exit demo', exact: true }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.goto(origin);
   await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem('app-reserve.language.v1')), 'en');
   await page.reload();
@@ -174,7 +174,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log(
-    'FR/EN unauthenticated/demo, immediate switching, focus/form/category preservation, validation, reload, storage failure, 320px layouts and zero external requests: passed.',
+    'FR/EN unauthenticated/signed-in fixture, immediate switching, focus/form/category preservation, validation, reload, storage failure, 320px layouts and zero external requests: passed.',
   );
 } finally {
   await browser?.close();

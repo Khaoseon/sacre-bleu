@@ -830,18 +830,6 @@
 .scanner-session .scan-form input {
   min-width: 0;
 }
-.scanner-session .demo-codes {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.scanner-session .demo-codes summary {
-  min-height: 44px;
-  align-content: center;
-  cursor: pointer;
-  font-size: 0.875rem;
-  color: var(--sb-color-muted);
-}
 .checked .shopping-check .check-item {
   background: var(--sb-color-brand);
   color: var(--sb-color-on-brand);

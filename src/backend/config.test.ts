@@ -15,7 +15,7 @@ it('keeps the reviewed Cloud confirmation template identical to the locally vali
   );
 });
 
-it('requires an explicit Cloud mode and keeps local development and demonstration available', () => {
+it('requires an explicit Cloud mode and keeps an unconfigured local build available', () => {
   expect(backendEnvironmentError('development', {})).toBeNull();
   expect(backendEnvironmentError('development', env('http://127.0.0.1:55321'))).toBeNull();
   expect(backendEnvironmentError('production', env('http://localhost:55321'))).toBeNull();

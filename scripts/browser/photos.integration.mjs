@@ -149,11 +149,6 @@ try {
   );
   await page.locator('button[type=submit]').click();
   assert.equal((await page.evaluate(() => window.photoSaved)).photoChange, null);
-  assert.equal(
-    await page.evaluate(() => localStorage.getItem('app-reserve.local.v1')),
-    null,
-    'No photograph persisted to demo storage',
-  );
   assert.deepEqual(errors, []);
   console.log(
     'Photo browser: real resize, HEIC recovery, bilingual editor, OFF retention, offline/logout URL revocation and late-response isolation passed.',

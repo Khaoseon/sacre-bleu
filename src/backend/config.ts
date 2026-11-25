@@ -16,7 +16,7 @@ export function backendEnvironmentError(
 ): string | null {
   const url = env.VITE_SUPABASE_URL;
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  if (!url && !key && mode !== 'cloud') return null; // Demonstration without a backend.
+  if (!url && !key && mode !== 'cloud') return null; // Unconfigured local build: the sign-in screen reports it.
   if (!url || !key) return 'URL Supabase et clé publique requises ensemble.';
   let parsed: URL;
   try {

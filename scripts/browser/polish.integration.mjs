@@ -57,8 +57,7 @@ try {
     const dialog = page.locator('dialog[open]');
     const row = (name) =>
       shopping.locator('.shopping-row').filter({ has: page.getByText(name, { exact: true }) });
-    const data = () =>
-      page.evaluate(() => JSON.parse(localStorage.getItem('app-reserve.local.v1')));
+    const data = () => page.evaluate(() => window.fixture.state());
     const selected = () => nav.locator('[aria-current=page] > span').innerText();
     const shot = (name) => page.screenshot({ path: `${output}/${name}.png` });
     const cdp = await context.newCDPSession(page);

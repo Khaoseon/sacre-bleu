@@ -72,7 +72,6 @@ function Harness() {
           <ProductAttribution barcode={product.external!.barcode} image />
           {editor && (
             <ProductForm
-              shared
               editor={{ product }}
               blocked={!online}
               close={() => setEditor(false)}

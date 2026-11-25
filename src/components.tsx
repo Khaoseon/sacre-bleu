@@ -14,19 +14,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import {
-  Bean,
-  Check,
-  Fish,
-  Leaf,
-  Minus,
-  Package,
-  Plus,
-  Soup,
-  Trash2,
-  Wheat,
-  X,
-} from 'lucide-react';
+import { Bean, Check, Leaf, Minus, Package, Plus, Soup, Trash2, Wheat, X } from 'lucide-react';
 import {
   categories,
   id,
@@ -64,7 +52,7 @@ export function ProductImage({
   describe?: boolean;
 }) {
   const personal = usePrivatePhoto(product.id, product.privatePhotoPath);
-  const Icon = product.id === 'thon' ? Fish : productIcons[product.category ?? 'Autres'];
+  const Icon = productIcons[product.category ?? 'Autres'];
   const src = product.photo ?? personal.src ?? imageUrl(product.external?.imageUrl);
   return (
     <>
@@ -298,7 +286,6 @@ export function ProductForm({
   onSave,
   onDelete,
   close,
-  shared = false,
   blocked = false,
   recovery,
 }: {
@@ -306,7 +293,6 @@ export function ProductForm({
   onSave: (p: Product) => boolean | Promise<boolean>;
   onDelete: (p: Product) => void;
   close: () => void;
-  shared?: boolean;
   blocked?: boolean;
   recovery?: ReactNode;
 }) {
@@ -369,7 +355,7 @@ export function ProductForm({
         photo,
         privatePhotoPath: p?.privatePhotoPath,
         privatePhotoVersion: p?.privatePhotoVersion,
-        photoChange: shared ? photoChange : undefined,
+        photoChange,
         external,
         quantity: Number(data.get('quantity')),
         minimum: minimum ? Number(data.get('minimum')) : undefined,
@@ -513,9 +499,7 @@ export function ProductForm({
               </label>
             )}
           </div>
-          {shared && p && (
-            <small>{t('Modifiez le stock avec les boutons + et − de l’écran Stock.')}</small>
-          )}
+          {p && <small>{t('Modifiez le stock avec les boutons + et − de l’écran Stock.')}</small>}
           <details className="product-metadata">
             <summary>{t('Informations produit')}</summary>
             <div className="field-row">
@@ -613,13 +597,11 @@ export function ProductForm({
               }}
             />
           </label>
-          {shared && (
-            <small>
-              {t(
-                'Photo privée partagée avec la réserve, en ligne uniquement. Le JSON ne contient pas les photos privées.',
-              )}
-            </small>
-          )}
+          <small>
+            {t(
+              'Photo privée partagée avec la réserve, en ligne uniquement. Le JSON ne contient pas les photos privées.',
+            )}
+          </small>
           {(photo || external?.imageUrl || (p?.privatePhotoPath && photoChange === undefined)) && (
             <div className="photo-preview">
               <ProductImage
@@ -636,9 +618,7 @@ export function ProductForm({
               />
               <button
                 type="button"
-                disabled={
-                  blocked || saving || reading || (shared && !photo && !p?.privatePhotoPath)
-                }
+                disabled={blocked || saving || reading || (!photo && !p?.privatePhotoPath)}
                 className="text-button"
                 onClick={() => {
                   setPhoto(undefined);

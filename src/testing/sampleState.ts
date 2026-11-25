@@ -1,5 +1,6 @@
-import type { State } from './model';
-export function demo(): State {
+import type { State } from '../model';
+/** Synthetic household used by unit tests and browser fixtures; never shipped. */
+export function sampleState(): State {
   const date = '2026-10-20T12:00:00.000Z';
   return {
     version: 1,

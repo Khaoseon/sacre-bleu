@@ -65,7 +65,7 @@ try {
   await page.goto(`${origin}/scripts/browser/off-harness.html`);
   const nav = page.getByRole('navigation', { name: 'Navigation mobile' });
   const selected = () => nav.locator('[aria-current="page"] > span').innerText();
-  const snapshot = await page.evaluate(() => localStorage.getItem('app-reserve.local.v1'));
+  const snapshot = await page.evaluate(() => JSON.stringify(window.fixture.state()));
   const cdp = await context.newCDPSession(page);
   async function swipe(x, endX, y = 250, endY = y, cancel = false) {
     await cdp.send('Input.dispatchTouchEvent', {
@@ -265,7 +265,7 @@ try {
   await nav.getByRole('button', { name: 'Scanner', exact: true }).focus();
   await page.keyboard.press('Enter');
   assert.equal(await selected(), 'Scanner');
-  assert.equal(await page.evaluate(() => localStorage.getItem('app-reserve.local.v1')), snapshot);
+  assert.equal(await page.evaluate(() => JSON.stringify(window.fixture.state())), snapshot);
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(

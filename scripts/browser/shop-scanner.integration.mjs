@@ -50,7 +50,7 @@ try {
   const nav = page.locator('.mobile-nav');
   const shopping = page.locator('.page-pane').nth(2);
   const scanner = page.locator('.page-pane').nth(1);
-  const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('app-reserve.local.v1')));
+  const state = () => page.evaluate(() => window.fixture.state());
   const fits = async () =>
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const row = (name) =>
@@ -78,21 +78,14 @@ try {
   await linked.getByRole('button', { name: 'Ajouter un Penne rigate', exact: true }).click();
   assert.equal((await state()).shopping.find((i) => i.productId === 'pates').quantity, 3);
   await linked.getByRole('button', { name: 'Retirer un Penne rigate', exact: true }).click();
-  // Persistence failure must not check a row or erase the input draft.
-  await page.evaluate(() => {
-    const original = Storage.prototype.setItem;
-    window.restoreStorage = () => (Storage.prototype.setItem = original);
-    Storage.prototype.setItem = function (k, v) {
-      if (k === 'app-reserve.local.v1') throw Error('test write failure');
-      return original.call(this, k, v);
-    };
-  });
+  // A refused write must not check a row or erase the input draft.
+  await page.evaluate(() => window.fixture.fail('rejected'));
   await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
   assert.equal((await state()).shopping.find((i) => i.productId === 'pates').checked, false);
   await entry.fill('Échec conservé');
   await shopping.getByRole('button', { name: 'Ajouter comme article libre', exact: true }).click();
   assert.equal(await entry.inputValue(), 'Échec conservé');
-  await page.evaluate(() => window.restoreStorage());
+  await page.evaluate(() => window.fixture.fail('none'));
   await entry.fill('');
   await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
   await shopping.getByRole('button', { name: /Effacer les articles cochés/ }).click();
