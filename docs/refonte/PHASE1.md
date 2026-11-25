@@ -7,7 +7,7 @@ Règles de la phase : un commit par étape ; on ne passe à l'étape suivante qu
 ## Copie de référence
 
 - Archive chiffrée : `C:\Users\david\Documents\sacre-bleu-sauvegardes\archives\app-reserve-2026-11-25T16-41-23Z-9a9ffa06.json.gz.gpg` (SHA-256 `f976a0e4…41554`), créée par `backup:cloud`, vérifiée par `backup:verify`, conservée.
-- Extraction en clair : `C:\Users\david\Documents\sacre-bleu-sauvegardes\extraction-2026-11-25`, à supprimer après la répétition finale (accord du propriétaire).
+- Extraction en clair : supprimée après la répétition finale (accord du propriétaire). Une nouvelle répétition demande `backup:extract` vers un dossier neuf hors Git.
 - `backup:restore:local` : 13 empreintes de tables identiques, 0 violation d'audit. Import dans la pile locale : empreintes identiques à l'archive.
 
 | Mesure                      | Avant migration                                         | Après migration (répétition finale)                                                                                                          |
