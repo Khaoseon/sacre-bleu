@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 
 const origin = 'http://127.0.0.1:5195';
 const server = spawn(
@@ -26,7 +26,7 @@ try {
     if (n > 70 || server.exitCode !== null) throw Error('Local finishing server failed');
     await new Promise((r) => setTimeout(r, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const page = await browser.newPage({
     viewport: { width: 375, height: 812 },
     reducedMotion: 'reduce',

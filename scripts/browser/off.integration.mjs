@@ -2,10 +2,11 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
+import { launch } from './engine.mjs';
 const require = createRequire(
   process.env.PLAYWRIGHT_PACKAGE ? resolve(process.env.PLAYWRIGHT_PACKAGE) : import.meta.url,
 );
-const { chromium } = require('playwright');
+
 const server = spawn(
   process.execPath,
   [
@@ -27,7 +28,7 @@ try {
     if (i > 50 || server.exitCode !== null) throw new Error('Local test server did not start');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

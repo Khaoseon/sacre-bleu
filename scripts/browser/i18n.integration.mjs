@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 const origin = 'http://127.0.0.1:5192';
 const server = spawn(
   process.execPath,
@@ -25,7 +25,7 @@ try {
       throw new Error('Local i18n server failed to start');
     await new Promise((done) => setTimeout(done, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const context = await browser.newContext({
     viewport: { width: 320, height: 844 },
     locale: 'en-GB',

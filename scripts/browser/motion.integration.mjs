@@ -46,11 +46,18 @@ try {
   const dialog = page.locator('dialog[open]');
   const track = page.locator('.page-track');
   const selected = () => nav.locator('[aria-current=page]').innerText();
-  const settled = () =>
-    page.waitForFunction(
-      () => !document.getAnimations().some((animation) => animation.playState === 'running'),
-    );
   const tick = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+  // Deterministic settle: let two frames start any queued animation, then require that
+  // none runs and no sheet is mid-exit. Checking immediately could pass before a start.
+  const settled = async () => {
+    await tick();
+    await tick();
+    await page.waitForFunction(
+      () =>
+        !document.getAnimations().some((animation) => animation.playState === 'running') &&
+        !document.querySelector('dialog[data-closing]'),
+    );
+  };
   const touch = (type, points = []) =>
     cdp.send('Input.dispatchTouchEvent', {
       type,

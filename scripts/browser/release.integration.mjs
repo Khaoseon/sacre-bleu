@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 import jpeg from 'jpeg-js';
 import pg from 'pg';
 
@@ -96,7 +96,7 @@ try {
     assert(attempt < 70, 'Local server starts');
     await new Promise((r) => setTimeout(r, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const contexts = [],
     pages = [];
   for (const user of users) {

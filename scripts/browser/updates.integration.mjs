@@ -4,11 +4,12 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, stat, mkdir } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
+import { launch } from './engine.mjs';
 
 const require = createRequire(
   process.env.PLAYWRIGHT_PACKAGE ? resolve(process.env.PLAYWRIGHT_PACKAGE) : import.meta.url,
 );
-const { chromium } = require('playwright');
+
 const revisions = ['a'.repeat(40), 'b'.repeat(40)];
 const roots = [resolve('test-results/update-build-a'), resolve('test-results/update-build-b')];
 for (let index = 0; index < roots.length; index++) {
@@ -94,7 +95,7 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const origin = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const external = [];
   await context.route('**/*', async (route) => {

@@ -7,8 +7,9 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import pg from 'pg';
+import { launch } from './engine.mjs';
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+
 const cli = JSON.parse(readFileSync('node_modules/supabase/package.json', 'utf8'));
 const status = JSON.parse(
   execFileSync(
@@ -137,7 +138,7 @@ try {
     })
   ).product_id;
   await mutate(owner, 'add_shopping', { product_id: product, quantity: 3 });
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const external = [],
     errors = [];

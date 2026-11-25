@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import jpeg from 'jpeg-js';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 const origin = 'http://127.0.0.1:5196';
 const server = spawn(
   process.execPath,
@@ -29,7 +29,7 @@ try {
     if (n > 70 || server.exitCode !== null) throw Error('Photo fixture server unavailable');
     await new Promise((r) => setTimeout(r, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
   page.setDefaultTimeout(8000);
   const errors = [];
