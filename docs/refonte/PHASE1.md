@@ -10,27 +10,29 @@ Règles de la phase : un commit par étape ; on ne passe à l'étape suivante qu
 - Extraction en clair : `C:\Users\david\Documents\sacre-bleu-sauvegardes\extraction-2026-11-25`, à supprimer après la répétition finale (accord du propriétaire).
 - `backup:restore:local` : 13 empreintes de tables identiques, 0 violation d'audit. Import dans la pile locale : empreintes identiques à l'archive.
 
-| Mesure                      | Avant migration                                         |
-| --------------------------- | ------------------------------------------------------- |
-| Comptes, réserves, membres  | 2 · 1 · 2                                               |
-| Produits (lignes de stock)  | 47 (47)                                                 |
-| Somme des stocks            | 60 (7 produits à zéro)                                  |
-| Seuils renseignés           | 3                                                       |
-| Catégories                  | Autres 28 · Féculents 12 · Conserves 6 · Légumineuses 1 |
-| Articles de liste           | 0                                                       |
-| Photos                      | 1                                                       |
-| Reçus · scans · invitations | 396 · 77 · 1                                            |
+| Mesure                      | Avant migration                                         | Après migration (répétition finale)                                                                                                          |
+| --------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Comptes, réserves, membres  | 2 · 1 · 2                                               | 2 · 1 · 2                                                                                                                                    |
+| Produits (lignes de stock)  | 47 (47)                                                 | 47 (47)                                                                                                                                      |
+| Somme des stocks            | 60 (7 produits à zéro)                                  | 60 (7 produits à zéro)                                                                                                                       |
+| Seuils renseignés           | 3                                                       | 3                                                                                                                                            |
+| Catégories                  | Autres 28 · Féculents 12 · Conserves 6 · Légumineuses 1 | 18 par défaut ; feculents 16 · petit-dejeuner 8 · conserves 7 · patisserie 6 · sauces 4 · epices 2 · legumineuses, cremerie, pain, alcools 1 |
+| Articles de liste · marques | 0 · —                                                   | 0 · 0                                                                                                                                        |
+| Photos                      | 1                                                       | 1 (même produit, lisible)                                                                                                                    |
+| Reçus · scans · invitations | 396 · 77 · 1                                            | 396 · 77 · table supprimée                                                                                                                   |
+
+Écarts expliqués : la table des invitations est supprimée (1 lien déjà utilisé) ; les 28 produits « Autres » sont répartis par le script non suivi `.tmp/phase1-recategorize.sql` (Féculents 12 + 4, Conserves 6 + 1) ; les reçus de plus de 30 jours seront purgés à la première écriture après la bascule. Commande : `node scripts/backend/rehearse.mjs <extraction> --patch <.tmp/phase1-recategorize.sql>`.
 
 ## Schéma cible
 
-- `public.categories` par réserve (`key` stable pour les 18 catégories par défaut, `name` saisi quand on renomme, `icon`, `position`) ; `category_id` sur `products` et `shopping_items`. Plus de colonne `category` ni de liste figée.
+- `public.categories` par réserve (`key` stable pour les 18 catégories par défaut, `name` saisi quand on renomme, `icon`, `sort_order`) ; `category_id` sur `products` et `shopping_items`. Plus de colonne `category` ni de liste figée.
 - `product_stock.target` optionnelle (`target ≥ minimum`) ; `minimum` reste le seuil d'alerte (`stock < minimum`).
 - `public.shopping_marks` (`product_id`, `checked`, `dismissed`, `quantity_offset`) : seul état serveur des lignes automatiques, effacé dans la transaction du mouvement de stock qui fait remonter le produit au seuil. La partie automatique est calculée par `model.ts`, jamais écrite.
-- `mutate_reserve` devient un répartiteur mince (idempotence, verrou, révision, reçu) ; une fonction `private.act_*` par action ; un seul chemin de stock `private.apply_stock_delta`. Nouvelles actions : `stock_batch`, `put_away`, `clear_checked`, catégories, marques, `set_photo`.
+- `mutate_reserve` devient un répartiteur mince (idempotence, verrou, révision, reçu) ; une fonction `private.act_*` par action ; un seul chemin de stock `private.apply_stock_delta`. Nouvelles actions : `stock_batch`, `put_away`, `clear_checked`, `mark_shopping`, catégories, `photo`.
 - Reçus : `revision` et `changes` (lignes modifiées, identifiants supprimés) ; `get_reserve_revision` pour le sondage léger.
 - Erreurs : SQLSTATE conservé, message = code stable (`product_not_found`…). Côté client, phase 1 s'arrête à `errors.ts` (code vers texte existant).
-- Rétention : reçus et scans de plus de 30 jours purgés au fil de l'eau ; clés étrangères vers `auth.users` en `on delete cascade`.
-- Retraits : invitation par lien, restauration JSON, photos privées par fonction Edge. Photo légère : `private.product_images`, envoyée par `set_photo`, lue par `get_product_photo`.
+- Rétention : reçus et scans de plus de 30 jours purgés au fil de l'eau ; clés étrangères des membres, reçus et scans vers `auth.users` en `on delete cascade` ; le propriétaire reste protégé (`restrict`).
+- Retraits : invitation par lien (remplacée par `private.add_member` en SQL), restauration JSON, processeur photo Edge. Photo légère : action `photo` de `mutate_reserve` (empreinte et signature JPEG vérifiées), lue par `read_product_photo`.
 
 ## Étapes
 
@@ -45,7 +47,7 @@ Règles de la phase : un commit par étape ; on ne passe à l'étape suivante qu
 | 6   | Rétention et cascades                                                                                         | pgTAP : purge à 30 jours, suppression d'un compte depuis `auth.users`                                                          | faite   | pgTAP 9 fichiers / 298 dont purge à 30 jours et suppression d'un compte membre ; concurrence 9/9 ; API 1+1                                |
 | 7   | Client minimal et backend en mémoire                                                                          | `npm test && npm run typecheck && npm run build && npm run format:check` ; `npm run test:e2e`                                  | faite   | Client adapté au fil des étapes 3 à 5 (contrats, adaptateur, `errors.ts`, store, taxonomie, lignes automatiques) ; Vitest 352 ; e2e 20/20 |
 | 8   | Scénarios de contrat sur les deux backends                                                                    | même liste verte en mémoire (Vitest) et sur la pile locale (`test:db:api`)                                                     | faite   | `contract.scenarios.ts` : 7 scénarios verts en mémoire (`npm test`) et sur la pile locale (`test:db:api`, 2 fichiers / 8 tests)           |
-| 9   | Répétition finale sur la copie                                                                                | totaux avant et après comparés, écarts expliqués                                                                               | à faire |                                                                                                                                           |
+| 9   | Répétition finale sur la copie                                                                                | totaux avant et après comparés, écarts expliqués                                                                               | faite   | Totaux identiques hors écarts expliqués ; copie migrée lisible et inscriptible par son propriétaire                                       |
 | 10  | Documentation et procédure de mise en production                                                              | BACKEND.md, SPEC.md à jour ; `npm run format:check`                                                                            | à faire |                                                                                                                                           |
 | 11  | Relecture indépendante des migrations                                                                         | rapport du relecteur, corrections confirmées commitées                                                                         | à faire |                                                                                                                                           |
 | 12  | Suppression de l'extraction en clair                                                                          | le dossier n'existe plus ; l'archive chiffrée reste                                                                            | à faire |                                                                                                                                           |
