@@ -17,6 +17,8 @@ const reasons: Record<string, string> = {
   barcode_taken: 'Ce code-barres est déjà utilisé dans votre réserve.',
   product_not_found: 'Cet élément n’existe plus. Actualisez la réserve.',
   shopping_not_found: 'Cet élément n’existe plus. Actualisez la réserve.',
+  request_expired:
+    'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.',
   scan_stale:
     'La réserve a changé. Ce scan ne peut plus être ajusté ou annulé ; scannez à nouveau.',
 };

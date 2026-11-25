@@ -75,6 +75,8 @@ update public.products p set category_id = c.id
   where c.reserve_id = p.reserve_id
     and c.key = case p.category when 'Féculents' then 'feculents' when 'Conserves' then 'conserves' when 'Légumineuses' then 'legumineuses' end;
 alter table public.products drop column category;
+-- The snapshot shape and product rows changed: clients holding a revision must reload.
+update public.reserves set revision = revision + 1, updated_at = now();
 
 -- Row view and receipts --------------------------------------------------------------
 create function private.category_rows(p_reserve uuid, p_ids uuid[]) returns jsonb

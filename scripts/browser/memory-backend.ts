@@ -342,6 +342,8 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         } else if (!text(payload.name, 120)) throw refusal('23514', 'invalid_field');
         const id = (payload.id as string) ?? crypto.randomUUID();
         const stamp = now();
+        // A manual linked line is the product's only line: no automatic state survives it.
+        if (link) snapshot.marks = snapshot.marks.filter((m) => m.product_id !== link);
         snapshot.shopping.push({
           id,
           reserve_id: RESERVE,

@@ -105,7 +105,11 @@ end $$;
 drop function private.linked_shopping_ids(uuid,uuid);
 drop function private.apply_scan_shopping(uuid,jsonb,integer);
 drop function private.shopping_snapshot(uuid,uuid);
+-- Scans recorded before this migration also changed manual shopping, which the new
+-- correction no longer restores: they can no longer be corrected or undone.
+update private.scan_operations set cancelled = true where not cancelled;
 alter table private.scan_operations drop column shopping_before, drop column shopping_after;
+update public.reserves set revision = revision + 1, updated_at = now();
 
 -- Row views and receipts ---------------------------------------------------------------
 create or replace function private.product_rows(p_reserve uuid, p_ids uuid[]) returns jsonb
@@ -248,6 +252,8 @@ begin
       update public.shopping_items set quantity = quantity+v_total,version = version+1,updated_at = clock_timestamp() where id = v_item.id returning id into v_id;
     else
       v_id := coalesce((p_payload->>'id')::uuid,gen_random_uuid());
+      -- A manual linked line is the product's only line: no automatic state survives it.
+      if v_link is not null then delete from public.shopping_marks where product_id = v_link; end if;
       insert into public.shopping_items(id,reserve_id,product_id,name,quantity,category_id)
         values (v_id,p_reserve.id,v_link,case when v_link is null then btrim(p_payload->>'name') else v_product.name end,v_total,(p_payload->>'category_id')::uuid);
     end if;

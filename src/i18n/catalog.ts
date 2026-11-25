@@ -1,5 +1,9 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.': {
+    fr: 'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.',
+    en: 'This request is too old to be checked. Refresh the pantry before trying again.',
+  },
   'Fruits et légumes': { fr: 'Fruits et légumes', en: 'Fruit and vegetables' },
   'Crèmerie et œufs': { fr: 'Crèmerie et œufs', en: 'Dairy and eggs' },
   'Viandes et poissons': { fr: 'Viandes et poissons', en: 'Meat and fish' },
