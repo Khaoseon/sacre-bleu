@@ -2,7 +2,7 @@
 
 Décisions prises par le propriétaire, à respecter dans chaque phase. Une décision ne change qu'avec son accord explicite ; consigner alors la nouvelle version ici, datée. Les identifiants (P1, HS-4…) renvoient à [AUDIT.md](AUDIT.md).
 
-Dernière mise à jour : 25 novembre 2026 (fin de la phase 0).
+Dernière mise à jour : 25 novembre 2026 (début de la phase 1).
 
 ## Usage et comptes
 
@@ -21,23 +21,43 @@ Dernière mise à jour : 25 novembre 2026 (fin de la phase 0).
 - **Triée par catégorie** (voir ci-dessous).
 - **Cocher ne touche jamais au stock.**
 - **Écran « Ranger les courses »** au retour (P3) : on y confirme ce qui entre réellement en réserve, en une seule transaction.
+- Un produit est **en alerte** quand `stock < seuil`. **Une seule ligne par produit** dans la liste (phase 1, 25 novembre 2026) :
+  - en alerte, la quantité est celle de la partie automatique ; la **corriger** enregistre un **écart** au calcul (`shopping_marks.quantity_offset`), si bien que la ligne suit le stock tant que le produit reste en alerte ;
+  - **ajouter à la main** un produit déjà en alerte agit sur cette ligne existante ;
+  - un article manuel lié à un produit **hors alerte** reste une ligne manuelle normale ; s'il existe encore quand le produit passe en alerte, **la ligne manuelle gagne** et la partie automatique est masquée ;
+  - une ligne automatique **ignorée** reste masquée jusqu'à ce que le stock remonte au seuil ; les marques (coché, ignoré, écart) s'effacent alors dans la même transaction que le mouvement de stock ;
+  - les scans et les boutons de stock ne modifient plus les articles manuels.
 
 ## Catégories
 
 - **Pas de rayons par magasin.** Une **seule taxonomie** de catégories logiques et classiques sert au stock, à la liste de courses et au tri.
 - Plus riche que les 5 catégories actuelles (frais, surgelés, boissons, hygiène, entretien…) et **ajustable dans l'app**.
 - La page « Votre stock » doit l'exploiter (regroupement, filtres).
-- La conception exacte (liste par défaut, ordre, personnalisation, migration des 5 valeurs actuelles) est **à proposer en phase 1**.
+- Phase 1 (25 novembre 2026) : une table de catégories **par réserve**, ordonnable, renommable, avec une icône. 18 catégories par défaut, dont le libellé est traduit tant qu'elles ne sont pas renommées. Pas de catégorie « Autres » : un produit sans catégorie est affiché « Sans catégorie », en dernier.
+- Migration des 5 valeurs : Féculents, Conserves et Légumineuses vers leur équivalent ; Épicerie et Autres vers « Sans catégorie ». La répartition fine des produits réels se fait par un script **hors Git** (`.tmp/`), le dépôt étant public.
 
 ## Réseau et écritures
 
 - **Regroupement des appuis (P5)**, sans file d'écriture hors ligne (P4 écarté). Hors ligne, l'app reste en consultation.
 - Le **journal des intentions incertaines passe en stockage persistant** (HS-4), isolé par compte et par réserve, purgé à la déconnexion.
 
-## Fonctions en sursis
+## Fonctions retirées ou simplifiées (phase 1, 25 novembre 2026)
 
-- **Photos privées, invitation par lien et restauration JSON** : suppression ou simplification **décidée en phase 1**, pas avant. Le besoin réel derrière les photos : **un produit a toujours une image**, même quand Open Food Facts n'en fournit pas.
-- **Outillage de sauvegarde et de restauration administrateur** (`backup:*`, `backup:restore:local`, `config/cloud*`, `scripts/backend/cloud-*.sql`) : conservé **jusqu'à ce que la migration de la phase 1 ait été répétée en local**.
+- **Photos** : un produit a toujours une image. Ordre : photo du foyer, sinon image Open Food Facts, sinon **icône de sa catégorie**. La photo du foyer devient **légère** : redimensionnée sur le téléphone, stockée en base par une action ordinaire, sans fonction Edge ni privilège serveur. Les photos existantes sont reprises.
+- **Invitation par lien** : supprimée. Ajouter un membre passe par une requête SQL documentée.
+- **Restauration JSON** : supprimée. L'**export JSON simple** est conservé ; il ne refuse jamais de s'exécuter à cause d'une image : il signale clairement que les photos sont exclues.
+- **Suppression de compte** : pas de fonction dédiée ; les clés étrangères passent en `on delete cascade` pour qu'un compte puisse être supprimé depuis le tableau de bord Supabase.
+- **Outillage de sauvegarde et de restauration administrateur** (`backup:*`, `backup:restore:local`, `config/cloud*`, `scripts/backend/cloud-*.sql`) : conservé **tant qu'il sert aux mises en production** (voir ci-dessous) ; sa suppression demande l'accord du propriétaire.
+
+## Mise en production
+
+- La production reste sur l'ancien front et ses 8 migrations **jusqu'au jour J**. D'ici là, les nouvelles migrations peuvent être incompatibles avec l'ancien front ; les tests se font en local et sur le projet de recette.
+- **Jour J : après la phase 4 et sa recette sur les deux téléphones.** La phase 5 suivra la même procédure, documentée dans [BACKEND.md](../BACKEND.md) : sauvegarde, répétition sur copie fraîche, `db push`, déploiement, relevé des totaux.
+- Aucune écriture sur un projet hébergé (production ou recette) sans demande explicite du propriétaire dans le chat.
+
+## Recette sur téléphone
+
+- La recette sur l'iPhone passera **plus tard** par un **déploiement de prévisualisation** branché sur un **projet Supabase de recette distinct**, que le propriétaire créera lui-même. **Jamais sur la production.**
 
 ## Ordre des phases
 
@@ -49,7 +69,3 @@ Dernière mise à jour : 25 novembre 2026 (fin de la phase 0).
 5. Stock, réglages et finitions (réinitialisation par mail, accessibilité, performance).
 
 Les écritures passent avant le scanner : la session continue suppose que les appuis rapides ne sont plus perdus (ST-1). Chaque phase a son propre chat ; ce qu'elle sait de la refonte vient d'`AGENTS.md`, de `CLAUDE.md` et de `docs/refonte/`.
-
-## Réponses en attente
-
-Les réponses aux questions Q1, Q2, Q3 et Q6 de l'audit viendront compléter ce document.
