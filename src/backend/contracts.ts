@@ -66,8 +66,16 @@ export type ReserveCommand =
       payload: { scan_id: UUID; expected_version: number; quantity: number };
     }
   | { action: 'undo_scan'; payload: { scan_id: UUID; expected_version: number } };
+/** Rows a write changed, in snapshot shape: enough to patch revision N into N+1. */
+export interface ReceiptChanges {
+  products: ReserveSnapshot['products'];
+  shopping: ShoppingRow[];
+  removed: { products: UUID[]; shopping: UUID[] };
+}
 export interface MutationReceipt {
   revision: number;
+  /** Absent from receipts written before phase 1 and from the photo processor. */
+  changes?: ReceiptChanges;
   product_id?: UUID;
   shopping_id?: UUID;
   stock?: number;

@@ -234,6 +234,7 @@ export type Database = {
         Returns: Json;
       };
       create_reserve: { Args: { p_name: string; p_request_id: string }; Returns: Json };
+      get_reserve_revision: { Args: { p_reserve_id: string }; Returns: number };
       get_reserve_snapshot: { Args: { p_reserve_id: string }; Returns: Json };
       invite_member: {
         Args: { p_email: string; p_request_id: string; p_reserve_id: string };

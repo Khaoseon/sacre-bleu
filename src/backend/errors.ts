@@ -2,15 +2,33 @@ export class BackendError extends Error {
   constructor(
     message: string,
     readonly kind: 'rejected' | 'uncertain' | 'unavailable' = 'rejected',
+    /** SQLSTATE class of the refusal (42501, 40001…): drives recovery. */
     readonly code?: string,
+    /** Stable server refusal code (product_not_found…), when the server sent one. */
+    readonly reason?: string,
   ) {
     super(message);
   }
 }
+/** Server refusals whose text is more precise than their SQLSTATE class. */
+const reasons: Record<string, string> = {
+  stock_insufficient: 'Stock insuffisant pour ce retrait.',
+  stock_limit: 'Quantité ou capacité de la réserve dépassée.',
+  barcode_taken: 'Ce code-barres est déjà utilisé dans votre réserve.',
+  product_not_found: 'Cet élément n’existe plus. Actualisez la réserve.',
+  shopping_not_found: 'Cet élément n’existe plus. Actualisez la réserve.',
+  scan_stale:
+    'La réserve a changé. Ce scan ne peut plus être ajusté ou annulé ; scannez à nouveau.',
+};
 export function backendError(error: unknown, uncertain = false): BackendError {
   if (error instanceof BackendError) return error;
   const code =
     typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+  const raw =
+    typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
+  // The server sends a stable code as message (never a sentence to display).
+  const reason = /^[a-z][a-z_]{2,40}$/.test(raw) ? raw : undefined;
+  if (reason && reasons[reason]) return new BackendError(reasons[reason], 'rejected', code, reason);
   const messages: Record<string, string> = {
     '42501': 'Vous n’avez pas accès à cette action.',
     '22023': 'Vérifiez les champs saisis. La demande a été refusée.',
@@ -20,9 +38,9 @@ export function backendError(error: unknown, uncertain = false): BackendError {
     P0002: 'Cet élément n’existe plus. Actualisez la réserve.',
     '40001': 'La réserve a changé. Ce scan ne peut plus être ajusté ou annulé ; scannez à nouveau.',
   };
-  if (messages[code]) return new BackendError(messages[code], 'rejected', code);
+  if (messages[code]) return new BackendError(messages[code], 'rejected', code, reason);
   if (code && /^\d{5}$/.test(code))
-    return new BackendError('La demande a été refusée par le serveur.', 'rejected', code);
+    return new BackendError('La demande a été refusée par le serveur.', 'rejected', code, reason);
   return new BackendError(
     uncertain
       ? 'Réponse interrompue. Reprenez la demande pour vérifier son résultat sans la doubler.'
