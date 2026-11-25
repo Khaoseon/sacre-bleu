@@ -13,6 +13,7 @@ const state: State = {
   version: 1,
   revision: 0,
   sort: 'name',
+  categories: [],
   products: [
     {
       id: 'known',

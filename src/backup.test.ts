@@ -22,7 +22,7 @@ export const backupFixture = (): UserBackup => ({
       brand: null,
       size: 500,
       unit: 'g',
-      category: 'Féculents',
+      category: 'feculents',
       quantity: 0,
       minimum: 2,
       off_barcode: null,
@@ -35,8 +35,20 @@ export const backupFixture = (): UserBackup => ({
 const snapshotFixture = (): ReserveSnapshot => ({
   reserve: { id: 'r', name: 'Réserve', owner_id: 'u', revision: 3, created_at: '', updated_at: '' },
   members: [{ reserve_id: 'r', user_id: 'u', role: 'owner', joined_at: '' }],
-  products: backupFixture().products.map((p) => ({
+  categories: [
+    {
+      id: 'c',
+      reserve_id: 'r',
+      key: 'feculents',
+      name: null,
+      icon: 'wheat',
+      sort_order: 0,
+      updated_at: '',
+    },
+  ],
+  products: backupFixture().products.map(({ category: _category, ...p }) => ({
     ...p,
+    category_id: 'c',
     reserve_id: 'r',
     photo_path: null,
     updated_at: p.updatedAt,
@@ -44,6 +56,7 @@ const snapshotFixture = (): ReserveSnapshot => ({
   })),
   shopping: backupFixture().shopping.map((s) => ({
     ...s,
+    category_id: null,
     reserve_id: 'r',
     version: 1,
     created_at: '',

@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { imageUrl, parseLookupResult, parseOffProduct, parsePackage } from './productInfo';
 import { ProductForm, ProductImage } from './components';
 import { sampleState } from './testing/sampleState';
+import { defaultCategories } from './model';
 
 const code = '3017620422003';
 export const publicImage =
@@ -119,6 +120,7 @@ describe('metadata supplied by Open Food Facts', () => {
     const html = renderToStaticMarkup(
       createElement(ProductForm, {
         editor: { barcode: code, fromScan: true, mode: 1, suggestion: result.product },
+        categories: defaultCategories(),
         onSave: () => true,
         onDelete: () => {},
         close: () => {},
@@ -141,5 +143,16 @@ describe('metadata supplied by Open Food Facts', () => {
         createElement(ProductImage, { product: { ...p, external: undefined, photo: undefined } }),
       ),
     ).not.toContain('<img');
+  });
+});
+describe('OFF taxonomy to default categories', () => {
+  it('proposes a default category key from identifiers, most specific first', async () => {
+    const { offCategoryKey } = await import('./productInfo');
+    expect(offCategoryKey(['en:plant-based-foods', 'en:canned-foods'])).toBe('conserves');
+    expect(offCategoryKey(['en:beverages', 'en:alcoholic-beverages', 'en:wines'])).toBe('alcools');
+    expect(offCategoryKey(['en:beverages'])).toBe('boissons');
+    expect(offCategoryKey(['en:pastas'])).toBe('feculents');
+    expect(offCategoryKey(['fr:pates-alimentaires', 'pasta'])).toBeUndefined();
+    expect(offCategoryKey([])).toBeUndefined();
   });
 });

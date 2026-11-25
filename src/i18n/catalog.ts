@@ -1,5 +1,23 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'Fruits et légumes': { fr: 'Fruits et légumes', en: 'Fruit and vegetables' },
+  'Crèmerie et œufs': { fr: 'Crèmerie et œufs', en: 'Dairy and eggs' },
+  'Viandes et poissons': { fr: 'Viandes et poissons', en: 'Meat and fish' },
+  Surgelés: { fr: 'Surgelés', en: 'Frozen food' },
+  'Pain et viennoiseries': { fr: 'Pain et viennoiseries', en: 'Bread and pastries' },
+  'Pâtes, riz et féculents': { fr: 'Pâtes, riz et féculents', en: 'Pasta, rice and starches' },
+  'Conserves et bocaux': { fr: 'Conserves et bocaux', en: 'Tins and jars' },
+  'Sauces et condiments': { fr: 'Sauces et condiments', en: 'Sauces and condiments' },
+  'Épices et aides culinaires': { fr: 'Épices et aides culinaires', en: 'Spices and cooking aids' },
+  'Petit-déjeuner': { fr: 'Petit-déjeuner', en: 'Breakfast' },
+  'Farines et pâtisserie': { fr: 'Farines et pâtisserie', en: 'Flour and baking' },
+  'Sucré et biscuits': { fr: 'Sucré et biscuits', en: 'Sweets and biscuits' },
+  'Apéritif et snacks': { fr: 'Apéritif et snacks', en: 'Snacks and nibbles' },
+  Boissons: { fr: 'Boissons', en: 'Drinks' },
+  'Vins et alcools': { fr: 'Vins et alcools', en: 'Wine and spirits' },
+  'Hygiène et beauté': { fr: 'Hygiène et beauté', en: 'Toiletries' },
+  'Entretien et maison': { fr: 'Entretien et maison', en: 'Household' },
+  'Sans catégorie': { fr: 'Sans catégorie', en: 'No category' },
   'Les images OFF restent en ligne. Les photos du foyer ne sont pas incluses dans le JSON.': {
     fr: 'Les images OFF restent en ligne. Les photos du foyer ne sont pas incluses dans le JSON.',
     en: 'OFF images remain online. Household photos are not included in the JSON.',

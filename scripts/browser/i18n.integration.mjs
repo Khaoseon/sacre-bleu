@@ -110,7 +110,7 @@ try {
   // Optional fields are intentionally collapsed in the V1.1 progressive editor.
   await page.getByText('Product information', { exact: true }).click();
   await page.locator('[name="brand"]').fill('Ma marque');
-  await page.locator('[name="category"]').selectOption('Légumineuses');
+  await page.locator('[name="category"]').selectOption('category-legumineuses');
   await page.locator('[name="unit"]').selectOption('pièce');
   await page.evaluate(async () => {
     const i18n = await import('/src/i18n/index.ts');
@@ -118,7 +118,7 @@ try {
   });
   await page.getByText('Donnez un nom au produit.', { exact: true }).last().waitFor();
   assert.equal(await page.locator('[name="brand"]').inputValue(), 'Ma marque');
-  assert.equal(await page.locator('[name="category"]').inputValue(), 'Légumineuses');
+  assert.equal(await page.locator('[name="category"]').inputValue(), 'category-legumineuses');
   assert.equal(await page.locator('[name="unit"]').inputValue(), 'pièce');
   await fits();
   await page.getByRole('button', { name: 'Fermer', exact: true }).click();

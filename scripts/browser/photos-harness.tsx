@@ -73,6 +73,7 @@ function Harness() {
           {editor && (
             <ProductForm
               editor={{ product }}
+              categories={[]}
               blocked={!online}
               close={() => setEditor(false)}
               onDelete={() => {}}

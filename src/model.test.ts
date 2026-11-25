@@ -17,7 +17,8 @@ describe('Quantités et catalogue', () => {
     expect(selectProducts(state, 'barilla').map((p) => p.id)).toEqual(['pates']);
     expect(selectProducts(state, '8076802085738').map((p) => p.id)).toEqual(['pates']);
     expect(selectProducts(state, 'pelees').map((p) => p.id)).toEqual(['tomates']);
-    expect(selectProducts(state, 'barilla', 'Conserves')).toEqual([]);
+    expect(selectProducts(state, 'barilla', 'category-conserves')).toEqual([]);
+    expect(selectProducts(state, '', 'none')).toEqual([]);
     expect(state.products[0].barcode).toBe('8076802085738');
   });
   it('ajoute et retire un emballage sans modifier la source', () => {
@@ -76,7 +77,7 @@ describe('Quantités et catalogue', () => {
       expect(result.slice(-2).every((p) => p.quantity === 0)).toBe(true);
     }
     expect(selectProducts(sampleState(), 'PELEES').map((p) => p.id)).toEqual(['tomates']);
-    expect(selectProducts(sampleState(), '', 'Conserves').map((p) => p.id)).toEqual([
+    expect(selectProducts(sampleState(), '', 'category-conserves').map((p) => p.id)).toEqual([
       'tomates',
       'thon',
     ]);

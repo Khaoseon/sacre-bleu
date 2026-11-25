@@ -1,4 +1,7 @@
-import type { State } from '../model';
+import { defaultCategories, type State } from '../model';
+
+const categories = defaultCategories();
+const category = (key: string) => categories.find((c) => c.key === key);
 /** Synthetic household used by unit tests and browser fixtures; never shipped. */
 export function sampleState(): State {
   const date = '2026-10-20T12:00:00.000Z';
@@ -6,6 +9,7 @@ export function sampleState(): State {
     version: 1,
     revision: 0,
     sort: 'name',
+    categories,
     products: [
       {
         id: 'pates',
@@ -14,7 +18,7 @@ export function sampleState(): State {
         size: 500,
         unit: 'g',
         quantity: 3,
-        category: 'Féculents',
+        category: category('feculents'),
         barcode: '8076802085738',
         updatedAt: date,
       },
@@ -26,7 +30,7 @@ export function sampleState(): State {
         unit: 'kg',
         quantity: 2,
         minimum: 3,
-        category: 'Féculents',
+        category: category('feculents'),
         barcode: '5011157880104',
         updatedAt: date,
       },
@@ -37,7 +41,7 @@ export function sampleState(): State {
         size: 400,
         unit: 'g',
         quantity: 4,
-        category: 'Conserves',
+        category: category('conserves'),
         barcode: '8005110170105',
         updatedAt: date,
       },
@@ -49,7 +53,7 @@ export function sampleState(): State {
         unit: 'g',
         quantity: 1,
         minimum: 3,
-        category: 'Légumineuses',
+        category: category('legumineuses'),
         barcode: '3083680000018',
         updatedAt: date,
       },
@@ -60,7 +64,7 @@ export function sampleState(): State {
         size: 750,
         unit: 'ml',
         quantity: 1,
-        category: 'Épicerie',
+        category: category('epices'),
         barcode: '3265470001001',
         updatedAt: date,
       },
@@ -71,7 +75,7 @@ export function sampleState(): State {
         size: 500,
         unit: 'g',
         quantity: 2,
-        category: 'Légumineuses',
+        category: category('legumineuses'),
         updatedAt: date,
       },
       {
@@ -82,7 +86,7 @@ export function sampleState(): State {
         unit: 'g',
         quantity: 0,
         minimum: 2,
-        category: 'Conserves',
+        category: category('conserves'),
         barcode: '3019081234567',
         updatedAt: date,
       },
@@ -93,7 +97,7 @@ export function sampleState(): State {
         size: 1,
         unit: 'kg',
         quantity: 0,
-        category: 'Épicerie',
+        category: category('epices'),
         updatedAt: date,
       },
     ],

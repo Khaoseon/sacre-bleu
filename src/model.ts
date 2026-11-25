@@ -1,6 +1,13 @@
 import type { ExternalReference } from './productInfo';
 export type Unit = 'g' | 'kg' | 'ml' | 'L' | 'pièce';
-export type Category = 'Féculents' | 'Conserves' | 'Légumineuses' | 'Épicerie' | 'Autres';
+/** A category of the reserve's own taxonomy. Default ones have a key and no name until renamed. */
+export interface Category {
+  id: string;
+  key: string | null;
+  name: string | null;
+  icon: string;
+  sortOrder: number;
+}
 export type Sort = 'name' | 'recent';
 export interface Product {
   id: string;
@@ -24,6 +31,8 @@ export interface Product {
 export interface ShoppingItem {
   id: string;
   productId?: string;
+  /** Free items only; a linked item shows its product's category. */
+  category?: Category;
   name: string;
   quantity: number;
   checked: boolean;
@@ -31,6 +40,7 @@ export interface ShoppingItem {
 export interface State {
   version: 1;
   revision: number;
+  categories: Category[];
   products: Product[];
   shopping: ShoppingItem[];
   sort: Sort;
@@ -49,13 +59,60 @@ export interface ScanResult {
   state: State;
   operation: ScanOperation;
 }
-export const categories: Category[] = [
-  'Féculents',
-  'Conserves',
-  'Légumineuses',
-  'Épicerie',
-  'Autres',
-];
+/** Default taxonomy (same keys, order and icons as private.default_categories in SQL). */
+export const defaultCategoryKeys = [
+  ['fruits-legumes', 'apple'],
+  ['cremerie', 'milk'],
+  ['viandes-poissons', 'fish'],
+  ['surgeles', 'snowflake'],
+  ['pain', 'croissant'],
+  ['feculents', 'wheat'],
+  ['legumineuses', 'bean'],
+  ['conserves', 'soup'],
+  ['sauces', 'chef-hat'],
+  ['epices', 'leaf'],
+  ['petit-dejeuner', 'coffee'],
+  ['patisserie', 'cake-slice'],
+  ['sucre', 'cookie'],
+  ['aperitif', 'popcorn'],
+  ['boissons', 'cup-soda'],
+  ['alcools', 'wine'],
+  ['hygiene', 'bath'],
+  ['entretien', 'spray-can'],
+] as const;
+/** French source label of each default key; translated for display by the i18n catalog. */
+export const defaultCategoryLabels: Record<string, string> = {
+  'fruits-legumes': 'Fruits et légumes',
+  cremerie: 'Crèmerie et œufs',
+  'viandes-poissons': 'Viandes et poissons',
+  surgeles: 'Surgelés',
+  pain: 'Pain et viennoiseries',
+  feculents: 'Pâtes, riz et féculents',
+  legumineuses: 'Légumineuses',
+  conserves: 'Conserves et bocaux',
+  sauces: 'Sauces et condiments',
+  epices: 'Épices et aides culinaires',
+  'petit-dejeuner': 'Petit-déjeuner',
+  patisserie: 'Farines et pâtisserie',
+  sucre: 'Sucré et biscuits',
+  aperitif: 'Apéritif et snacks',
+  boissons: 'Boissons',
+  alcools: 'Vins et alcools',
+  hygiene: 'Hygiène et beauté',
+  entretien: 'Entretien et maison',
+};
+/** Synthetic default taxonomy for fixtures and tests (ids are not server ids). */
+export function defaultCategories(): Category[] {
+  return defaultCategoryKeys.map(([key, icon], sortOrder) => ({
+    id: `category-${key}`,
+    key,
+    name: null,
+    icon,
+    sortOrder,
+  }));
+}
+/** Stored, untranslated identity of a category: its name, else its default key. */
+export const categoryText = (c: Category) => c.name ?? c.key ?? '';
 export const units: Unit[] = ['g', 'kg', 'ml', 'L', 'pièce'];
 export const MAX_QUANTITY = 9999;
 // Portable user backup. No membership, session, secret, receipt or server version.
@@ -70,7 +127,8 @@ export interface UserBackup {
     brand: string | null;
     size: number | null;
     unit: Unit | null;
-    category: Category | null;
+    /** Category name, or default category key; never translated. */
+    category: string | null;
     quantity: number;
     minimum: number | null;
     off_barcode: string | null;
@@ -165,7 +223,7 @@ export function validateBackup(value: unknown): UserBackup {
           p.size <= 99999 &&
           units.includes(p.unit as Unit))
       ) ||
-      !(p.category === null || categories.includes(p.category as Category)) ||
+      !(p.category === null || text(p.category, 40)) ||
       !(
         p.off_barcode === null ||
         (typeof p.off_barcode === 'string' && /^\d{4,32}$/.test(p.off_barcode))
@@ -385,6 +443,7 @@ export function relistShopping(state: State, item: ShoppingItem): State {
     );
   return addShopping(state, item.name, Math.max(1, item.quantity), item.productId);
 }
+/** category: 'Tout', 'none' (no category) or a category id. */
 export function selectProducts(state: State, query: string, category = 'Tout') {
   return state.products
     .filter(
@@ -392,7 +451,7 @@ export function selectProducts(state: State, query: string, category = 'Tout') {
         normalize([p.name, p.brand, p.barcode].filter(Boolean).join(' ')).includes(
           normalize(query),
         ) &&
-        (category === 'Tout' || p.category === category),
+        (category === 'Tout' || (category === 'none' ? !p.category : p.category?.id === category)),
     )
     .sort(
       (a, b) =>

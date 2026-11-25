@@ -2,7 +2,7 @@ import type { Client } from './client';
 import type { Database, Json } from './database.generated';
 import type { MutationReceipt, ReserveBackend, ReserveSnapshot } from './contracts';
 import { backendError, BackendError } from './errors';
-import { categories, units } from '../model';
+import { units } from '../model';
 import { imageUrl, isLookupBarcode } from '../productInfo';
 import { photoDraft, clearPhotoDrafts } from '../photos';
 
@@ -72,9 +72,29 @@ export class SupabaseBackend implements ReserveBackend {
       typeof reserve.revision !== 'number' ||
       !Array.isArray(row.products) ||
       !Array.isArray(row.shopping) ||
-      !Array.isArray(row.members)
+      !Array.isArray(row.members) ||
+      !Array.isArray(row.categories)
     )
       throw new BackendError('Réserve illisible. Actualisez pour réessayer.', 'unavailable');
+    const categoryIds = new Set<string>();
+    for (const value of row.categories) {
+      const c = object(value);
+      if (
+        typeof c.id !== 'string' ||
+        typeof c.icon !== 'string' ||
+        !Number.isSafeInteger(c.sort_order) ||
+        !(c.key === null || typeof c.key === 'string') ||
+        !(c.name === null || typeof c.name === 'string') ||
+        (c.key === null && c.name === null)
+      )
+        throw new BackendError(
+          'Contenu de la réserve illisible. Actualisez pour réessayer.',
+          'unavailable',
+        );
+      categoryIds.add(c.id);
+    }
+    const knownCategory = (value: Json | undefined) =>
+      value === null || (typeof value === 'string' && categoryIds.has(value));
     const rows = [...row.products, ...row.shopping];
     const bounded = (value: Json | undefined) =>
       typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 9999;
@@ -88,7 +108,7 @@ export class SupabaseBackend implements ReserveBackend {
       row.products.some((value) => {
         const item = object(value);
         return (
-          !(item.category === null || categories.includes(item.category as never)) ||
+          !knownCategory(item.category_id) ||
           !(item.unit === null || units.includes(item.unit as never)) ||
           (item.off_barcode != null &&
             (typeof item.off_barcode !== 'string' || !isLookupBarcode(item.off_barcode))) ||
@@ -96,7 +116,10 @@ export class SupabaseBackend implements ReserveBackend {
             (imageUrl(item.off_image_url) !== item.off_image_url || !item.off_barcode))
         );
       }) ||
-      row.shopping.some((value) => typeof object(value).checked !== 'boolean') ||
+      row.shopping.some((value) => {
+        const item = object(value);
+        return typeof item.checked !== 'boolean' || !knownCategory(item.category_id ?? null);
+      }) ||
       row.members.some((value) => {
         const item = object(value);
         return typeof item.user_id !== 'string' || !['owner', 'member'].includes(String(item.role));

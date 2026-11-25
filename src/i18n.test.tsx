@@ -9,7 +9,16 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { CameraScanner } from './CameraScanner';
 import { LookupIndicator } from './LookupIndicator';
 import { BackendError, backendError, authMessage } from './backend/errors';
-import { categories, units, ScanRecognition, saveProduct, type State, type Product } from './model';
+import {
+  defaultCategories,
+  units,
+  ScanRecognition,
+  saveProduct,
+  type State,
+  type Product,
+} from './model';
+const taxonomy = defaultCategories();
+const starches = taxonomy.find((c) => c.key === 'feculents')!;
 import { catalog } from './i18n/catalog';
 import { plurals } from './i18n/plurals';
 import {
@@ -17,7 +26,7 @@ import {
   readLanguage,
   LANGUAGE_KEY,
   t,
-  label,
+  categoryLabel,
   message,
   deferred,
   number,
@@ -43,7 +52,7 @@ const theme = { preference: 'light' as const, chooseTheme: () => {}, error: '' }
 const product: Product = {
   id: 'p',
   name: 'Paramètres',
-  category: 'Féculents',
+  category: starches,
   unit: 'pièce',
   size: 1.5,
   quantity: 2,
@@ -169,16 +178,19 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
     const html = renderToStaticMarkup(
       <ProductForm
         editor={{ product }}
+        categories={taxonomy}
         onSave={async () => true}
         onDelete={() => {}}
         close={() => {}}
       />,
     );
     expect(html).toContain(language === 'en' ? 'Edit product' : 'Modifier le produit');
-    expect(html).toContain('value="Féculents"');
+    expect(html).toContain(`value="${starches.id}" selected=""`);
     expect(html).toContain('value="pièce"');
     expect(html).toContain('value="Paramètres"');
-    expect(html).toContain(language === 'en' ? 'Starches' : 'Féculents');
+    expect(html).toContain(
+      language === 'en' ? 'Pasta, rice and starches' : 'Pâtes, riz et féculents',
+    );
     const quantity = renderToStaticMarkup(
       <Quantity name="Paramètres" value={1} onChange={() => {}} />,
     );
@@ -215,6 +227,7 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
         updated_at: '',
       },
       members: [],
+      categories: [],
       products: [],
       shopping: [],
     };
@@ -232,17 +245,27 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
     expect(html).toContain('Ma réserve');
     expect(html).toContain(language === 'en' ? 'Your stock' : 'Votre stock');
     expect(html).toContain(language === 'en' ? 'Search for a product' : 'Rechercher un produit');
-    const state: State = { version: 1, revision: 0, sort: 'name', products: [], shopping: [] };
+    const state: State = {
+      version: 1,
+      revision: 0,
+      sort: 'name',
+      categories: taxonomy,
+      products: [],
+      shopping: [],
+    };
     expect(saveProduct(state, product).products[0]).toMatchObject({
       name: product.name,
-      category: 'Féculents',
+      category: starches,
       unit: 'pièce',
       quantity: 2,
       size: 1.5,
     });
-    expect(categories).toContain('Féculents');
     expect(units).toContain('pièce');
-    expect(label('Féculents')).toBe(language === 'en' ? 'Starches' : 'Féculents');
+    expect(categoryLabel(starches)).toBe(
+      language === 'en' ? 'Pasta, rice and starches' : 'Pâtes, riz et féculents',
+    );
+    expect(categoryLabel({ ...starches, name: 'Nos pâtes' })).toBe('Nos pâtes');
+    expect(categoryLabel(undefined)).toBe(language === 'en' ? 'No category' : 'Sans catégorie');
   });
 });
 
@@ -257,6 +280,7 @@ it('updates authenticated saving/synchronized feedback and preserves the pending
       updated_at: '',
     },
     members: [],
+    categories: [],
     products: [],
     shopping: [],
   };

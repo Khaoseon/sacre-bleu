@@ -21,6 +21,7 @@ const snapshot: ReserveSnapshot = {
     updated_at: '',
   },
   members: [],
+  categories: [],
   products: [],
   shopping: [],
 };

@@ -102,6 +102,7 @@ it('does not recreate or rescan a product when retrying a refused photo after ea
     },
     products: [],
     members: [],
+    categories: [],
     shopping: [],
   };
   let refuse = true;
@@ -122,7 +123,7 @@ it('does not recreate or rescan a product when retrying a refused photo after ea
           brand: null,
           size: null,
           unit: null,
-          category: null,
+          category_id: null,
           photo_path: null,
           off_barcode: null,
           off_image_url: null,
@@ -176,6 +177,7 @@ it('journals only the photo intention, preserves its UUID on uncertainty and cle
     },
     products: [],
     members: [],
+    categories: [],
     shopping: [],
   };
   const execute = vi

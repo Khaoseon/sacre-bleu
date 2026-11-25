@@ -3,6 +3,45 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      categories: {
+        Row: {
+          icon: string;
+          id: string;
+          key: string | null;
+          name: string | null;
+          reserve_id: string;
+          sort_order: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          icon: string;
+          id?: string;
+          key?: string | null;
+          name?: string | null;
+          reserve_id: string;
+          sort_order: number;
+          updated_at?: string;
+        };
+        Update: {
+          icon?: string;
+          id?: string;
+          key?: string | null;
+          name?: string | null;
+          reserve_id?: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'categories_reserve_id_fkey';
+            columns: ['reserve_id'];
+            isOneToOne: false;
+            referencedRelation: 'reserves';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       product_stock: {
         Row: {
           minimum: number | null;
@@ -43,7 +82,7 @@ export type Database = {
         Row: {
           barcode: string | null;
           brand: string | null;
-          category: string | null;
+          category_id: string | null;
           id: string;
           name: string;
           off_barcode: string | null;
@@ -59,7 +98,7 @@ export type Database = {
         Insert: {
           barcode?: string | null;
           brand?: string | null;
-          category?: string | null;
+          category_id?: string | null;
           id?: string;
           name: string;
           off_barcode?: string | null;
@@ -74,7 +113,7 @@ export type Database = {
         Update: {
           barcode?: string | null;
           brand?: string | null;
-          category?: string | null;
+          category_id?: string | null;
           id?: string;
           name?: string;
           off_barcode?: string | null;
@@ -87,6 +126,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'products_category';
+            columns: ['reserve_id', 'category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['reserve_id', 'id'];
+          },
           {
             foreignKeyName: 'products_reserve_id_fkey';
             columns: ['reserve_id'];
@@ -156,6 +202,7 @@ export type Database = {
       };
       shopping_items: {
         Row: {
+          category_id: string | null;
           checked: boolean;
           created_at: string;
           id: string;
@@ -168,6 +215,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          category_id?: string | null;
           checked?: boolean;
           created_at?: string;
           id?: string;
@@ -179,6 +227,7 @@ export type Database = {
           version?: number;
         };
         Update: {
+          category_id?: string | null;
           checked?: boolean;
           created_at?: string;
           id?: string;
@@ -190,6 +239,13 @@ export type Database = {
           version?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: 'shopping_items_category';
+            columns: ['reserve_id', 'category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['reserve_id', 'id'];
+          },
           {
             foreignKeyName: 'shopping_items_reserve_id_fkey';
             columns: ['reserve_id'];

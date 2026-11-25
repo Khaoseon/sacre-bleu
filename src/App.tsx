@@ -9,6 +9,7 @@ import {
   restock,
   scanSummary,
   useLanguage,
+  categoryLabel,
 } from './i18n';
 
 import {
@@ -44,14 +45,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import {
-  categories,
-  selectProducts,
-  suggestions,
-  ScanRecognition,
-  type Product,
-  type State,
-} from './model';
+import { selectProducts, suggestions, ScanRecognition, type Product, type State } from './model';
 import { AppearanceSettings, type ThemeController } from './AppearanceSettings';
 import { AppInformation } from './AppInformation';
 import { snapshotState, type SharedPantryStore, type SharedView } from './backend/store';
@@ -401,7 +395,7 @@ export default function App({
             <strong>{p.name}</strong>
             <span>
               {[layout === 'compact' ? p.brand : '', packageLabel(p)].filter(Boolean).join(' · ') ||
-                (p.category && label(p.category)) ||
+                (p.category && categoryLabel(p.category)) ||
                 ''}
             </span>
             {p.quantity === 0 && <small>{t('Épuisé')}</small>}
@@ -674,14 +668,23 @@ export default function App({
                   </div>
                   <div className="inventory-toolbar">
                     <div className="category-tabs" aria-label={t('Filtrer par catégorie')}>
-                      {['Tout', ...categories].map((c) => (
+                      {[
+                        { id: 'Tout', text: label('Tout') },
+                        // Only categories in use: the stock page stays short with 18+ categories.
+                        ...state.categories
+                          .filter((c) => state.products.some((p) => p.category?.id === c.id))
+                          .map((c) => ({ id: c.id, text: categoryLabel(c) })),
+                        ...(state.products.some((p) => !p.category)
+                          ? [{ id: 'none', text: categoryLabel(undefined) }]
+                          : []),
+                      ].map((c) => (
                         <button
-                          key={c}
-                          aria-pressed={category === c}
-                          className={category === c ? 'active' : ''}
-                          onClick={() => setCategory(c)}
+                          key={c.id}
+                          aria-pressed={category === c.id}
+                          className={category === c.id ? 'active' : ''}
+                          onClick={() => setCategory(c.id)}
                         >
-                          {label(c)}
+                          {c.text}
                         </button>
                       ))}
                     </div>
@@ -1115,7 +1118,11 @@ export default function App({
           <div className="object-detail">
             <ProductImage product={detail} describe />
             <p>
-              {[detail.brand, packageLabel(detail), detail.category && label(detail.category)]
+              {[
+                detail.brand,
+                packageLabel(detail),
+                detail.category && categoryLabel(detail.category),
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
@@ -1196,6 +1203,7 @@ export default function App({
       {editor && editor.lookup !== 'loading' && (
         <ProductForm
           editor={editor}
+          categories={state.categories}
           blocked={locked}
           recovery={shared.view.error || shared.view.pending ? recovery : undefined}
           close={() => {

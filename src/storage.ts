@@ -9,6 +9,11 @@ export function backupSnapshot(snapshot: ReserveSnapshot): UserBackup {
 // The offline copy validates the same inventory domain and keeps opaque photo
 // references in its scoped snapshot.
 function snapshotDomain(snapshot: ReserveSnapshot): UserBackup {
+  const categories = new Map((snapshot.categories ?? []).map((c) => [c.id, c]));
+  const category = (id: string | null) => {
+    const c = id ? categories.get(id) : undefined;
+    return c ? (c.name ?? c.key) : null;
+  };
   return validateBackup({
     format: 'sacre-bleu',
     version: 1,
@@ -20,7 +25,7 @@ function snapshotDomain(snapshot: ReserveSnapshot): UserBackup {
       brand: p.brand,
       size: p.size,
       unit: p.unit,
-      category: p.category,
+      category: category(p.category_id),
       quantity: p.quantity,
       minimum: p.minimum,
       off_barcode: p.off_barcode,

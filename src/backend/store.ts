@@ -1,6 +1,6 @@
 import type { MutationReceipt, ReserveBackend, ReserveCommand, ReserveSnapshot } from './contracts';
 import { backendError, BackendError } from './errors';
-import { MAX_QUANTITY, type Product, type Sort, type State } from '../model';
+import { MAX_QUANTITY, type Category, type Product, type Sort, type State } from '../model';
 import type { PrivateReserveCache } from '../storage';
 import { stagePhoto, clearPhotoDrafts } from '../photos';
 
@@ -39,10 +39,19 @@ export interface SharedView {
 }
 type Journal = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
+  const categories: Category[] = (snapshot.categories ?? []).map((c) => ({
+    id: c.id,
+    key: c.key,
+    name: c.name,
+    icon: c.icon,
+    sortOrder: c.sort_order,
+  }));
+  const byId = new Map(categories.map((c) => [c.id, c]));
   return {
     version: 1,
     revision: snapshot.reserve.revision,
     sort,
+    categories,
     products: snapshot.products.map((p) => ({
       id: p.id,
       name: p.name,
@@ -50,7 +59,7 @@ export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
       brand: p.brand ?? undefined,
       size: p.size ?? undefined,
       unit: p.unit ?? undefined,
-      category: p.category ?? undefined,
+      category: (p.category_id && byId.get(p.category_id)) || undefined,
       quantity: p.quantity,
       minimum: p.minimum ?? undefined,
       updatedAt: p.updated_at,
@@ -67,6 +76,7 @@ export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
     shopping: snapshot.shopping.map((i) => ({
       id: i.id,
       productId: i.product_id ?? undefined,
+      category: (i.category_id && byId.get(i.category_id)) || undefined,
       name: i.name,
       quantity: i.quantity,
       checked: i.checked,
@@ -480,7 +490,7 @@ export class SharedPantryStore {
       brand: product.brand ?? null,
       size: product.size ?? null,
       unit: product.size ? (product.unit ?? null) : null,
-      category: product.category ?? null,
+      category_id: product.category?.id ?? null,
       minimum: product.minimum ?? null,
       // Omit new fields for legacy/manual products: compatible with phase 3 Cloud until approval.
       ...(product.external

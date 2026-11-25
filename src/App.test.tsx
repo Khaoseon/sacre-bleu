@@ -8,6 +8,7 @@ import type { MutationReceipt, ReserveBackend, ReserveSnapshot } from './backend
 const initial: ReserveSnapshot = {
   reserve: { id: 'r', name: 'Recette', owner_id: 'u', revision: 1, created_at: '', updated_at: '' },
   members: [],
+  categories: [],
   products: [],
   shopping: [],
 };

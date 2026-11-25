@@ -3,7 +3,7 @@ import { ProductMedia } from './ui/ProductMedia';
 import { usePrivatePhoto } from './ui/PrivatePhotos';
 import { preparePhoto } from './photos';
 import { animateMotion, dismissModal } from './ui/motion';
-import { t, message, label, locale, number, packages } from './i18n';
+import { t, message, label, locale, number, packages, categoryLabel } from './i18n';
 
 import {
   useEffect,
@@ -14,16 +14,35 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Bean, Check, Leaf, Minus, Package, Plus, Soup, Trash2, Wheat, X } from 'lucide-react';
 import {
-  categories,
-  id,
-  MAX_QUANTITY,
-  units,
-  type Category,
-  type Product,
-  type Unit,
-} from './model';
+  Apple,
+  Bath,
+  Bean,
+  CakeSlice,
+  Check,
+  ChefHat,
+  Coffee,
+  Cookie,
+  Croissant,
+  CupSoda,
+  Fish,
+  Leaf,
+  Milk,
+  Minus,
+  Package,
+  PawPrint,
+  Plus,
+  Popcorn,
+  Snowflake,
+  Soup,
+  SprayCan,
+  Trash2,
+  Wheat,
+  Wine,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import { id, MAX_QUANTITY, units, type Category, type Product, type Unit } from './model';
 import { imageUrl, sourceUrl, type LookupResult, type ProductSuggestion } from './productInfo';
 
 export type Editor = {
@@ -37,13 +56,31 @@ export type Editor = {
 };
 export const packageLabel = (p: Product) =>
   p.size ? `${p.size.toLocaleString(locale())} ${p.unit ? label(p.unit) : ''}` : '';
-const productIcons = {
-  Féculents: Wheat,
-  Conserves: Soup,
-  Légumineuses: Bean,
-  Épicerie: Leaf,
-  Autres: Package,
+/** Category icons by stored icon name; an unknown name falls back to a package. */
+const categoryIcons: Record<string, LucideIcon> = {
+  apple: Apple,
+  bath: Bath,
+  bean: Bean,
+  'cake-slice': CakeSlice,
+  'chef-hat': ChefHat,
+  coffee: Coffee,
+  cookie: Cookie,
+  croissant: Croissant,
+  'cup-soda': CupSoda,
+  fish: Fish,
+  leaf: Leaf,
+  milk: Milk,
+  package: Package,
+  'paw-print': PawPrint,
+  popcorn: Popcorn,
+  snowflake: Snowflake,
+  soup: Soup,
+  'spray-can': SprayCan,
+  wheat: Wheat,
+  wine: Wine,
 };
+export const categoryIcon = (category?: Category) =>
+  (category && categoryIcons[category.icon]) || Package;
 export function ProductImage({
   product,
   describe = false,
@@ -52,7 +89,7 @@ export function ProductImage({
   describe?: boolean;
 }) {
   const personal = usePrivatePhoto(product.id, product.privatePhotoPath);
-  const Icon = productIcons[product.category ?? 'Autres'];
+  const Icon = categoryIcon(product.category);
   const src = product.photo ?? personal.src ?? imageUrl(product.external?.imageUrl);
   return (
     <>
@@ -65,7 +102,7 @@ export function ProductImage({
         }
         src={src}
         alt=""
-        className={`product-image image-${categories.indexOf(product.category ?? 'Autres')}`}
+        className={`product-image image-${product.category ? product.category.sortOrder % 4 : 4}`}
         fallback={<Icon aria-hidden="true" size={28} strokeWidth={1.5} />}
       />
       {describe && product.privatePhotoPath && !personal.src && !product.photo && (
@@ -283,6 +320,7 @@ export function Modal({
 }
 export function ProductForm({
   editor,
+  categories,
   onSave,
   onDelete,
   close,
@@ -290,6 +328,8 @@ export function ProductForm({
   recovery,
 }: {
   editor: Editor;
+  /** The reserve's taxonomy, in display order. */
+  categories: Category[];
   onSave: (p: Product) => boolean | Promise<boolean>;
   onDelete: (p: Product) => void;
   close: () => void;
@@ -299,6 +339,10 @@ export function ProductForm({
   const p = editor.product;
   const proposed = editor.suggestion;
   const defaults = p ?? proposed;
+  // A product keeps its category; an OFF suggestion proposes a default category by key.
+  const defaultCategory = p
+    ? p.category
+    : categories.find((c) => !!proposed?.categoryKey && c.key === proposed.categoryKey);
   const draftId = useRef(p?.id ?? id());
   const [photo, setPhoto] = useState(p?.photo);
   const [photoChange, setPhotoChange] = useState<string | null | undefined>();
@@ -351,7 +395,7 @@ export function ProductForm({
         barcode: String(data.get('barcode')).trim() || undefined,
         size: data.get('size') ? Number(data.get('size')) : undefined,
         unit: String(data.get('unit')) as Unit,
-        category: String(data.get('category') ?? 'Autres') as Category,
+        category: categories.find((c) => c.id === data.get('category')),
         photo,
         privatePhotoPath: p?.privatePhotoPath,
         privatePhotoVersion: p?.privatePhotoVersion,
@@ -514,10 +558,11 @@ export function ProductForm({
               </label>
               <label>
                 {t('Catégorie')}{' '}
-                <select name="category" defaultValue={defaults?.category ?? 'Autres'}>
+                <select name="category" defaultValue={defaultCategory?.id ?? ''}>
+                  <option value="">{t('Sans catégorie')}</option>
                   {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {label(c)}
+                    <option key={c.id} value={c.id}>
+                      {categoryLabel(c)}
                     </option>
                   ))}
                 </select>

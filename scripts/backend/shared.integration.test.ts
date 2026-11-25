@@ -10,7 +10,6 @@ import { ReserveAuth } from '../../src/backend/auth';
 import { parseLink } from '../../src/backend/links';
 import { SharedPantryStore } from '../../src/backend/store';
 import type { ReserveBackend } from '../../src/backend/contracts';
-import { publishedClient } from './legacy-client.mjs';
 
 /** Creates the first reserve for a confirmed account, idempotently by request ID. */
 async function initializeReserve(client: ReturnType<typeof isolatedClient>, requestId: string) {
@@ -369,31 +368,8 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     console.log(
       'PASS late polling and parallel scan, local identities retained and scanner remains writable.',
     );
-    // Exact old V1 store + adapter + error classifier against the new SQL/HTTP contract.
-    const legacy = await publishedClient();
-    const old = new legacy.Store(
-      new legacy.Backend(owner.client),
-      owner.id,
-      reserveId,
-      journal(),
-      () => true,
-    ) as SharedPantryStore;
-    stores.push(old);
-    await old.refresh();
-    for (const undo of [false, true]) {
-      expect(await old.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
-      await b.refresh();
-      expect(await b.scanProduct(concurrentProducts[1].id, 1)).toBe(true);
-      const start = Date.now();
-      expect(await (undo ? old.undoScan() : old.adjustScan(1))).toBe(false);
-      expect(Date.now() - start).toBeLessThan(5000);
-      expect(old.getSnapshot().scan).toBeNull();
-      expect(old.getSnapshot().pending).toBeNull();
-      expect(old.getSnapshot().busy).toBe(false);
-      expect(old.getSnapshot().error).toContain('La réserve a changé');
-      expect(old.writable).toBe(true);
-    }
-    expect(await old.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
+    // The published V1 client is not supported by the redesign schema: the hosted
+    // project switches to the new front and schema together (see DECISIONS.md).
     await a.refresh();
     expect(await a.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
     await b.refresh();
@@ -403,7 +379,7 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     expect(a.writable).toBe(true);
     expect(await a.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
     console.log(
-      'PASS HTTP 409/code 40001 is fast and atomic; published and current clients reject stale adjust/undo, clear pending and scan again.',
+      'PASS HTTP 409/code 40001 is fast and atomic; the client rejects stale undo, clears pending and scans again.',
     );
     const linked = c.getSnapshot().snapshot!.shopping[0];
     expect(await c.updateShopping(linked.id, { checked: true })).toBe(true);

@@ -56,7 +56,7 @@ try {
       import { ProductMedia } from '/src/ui/ProductMedia.tsx';
       import { ProductImage } from '/src/components.tsx';
       ReactDOM.createRoot(document.getElementById('legacy-media')).render(React.createElement(ProductImage, {
-        product: { id: 'fixture', name: 'Produit', quantity: 0, category: 'Autres' }
+        product: { id: 'fixture', name: 'Produit', quantity: 0 }
       }));
       const root = ReactDOM.createRoot(document.getElementById('media'));
       window.showMedia = (src, alt = '') => root.render(React.createElement(ProductMedia, {

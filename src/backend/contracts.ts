@@ -6,16 +6,17 @@ export type ReserveRow = Tables<'reserves'>;
 export type MemberRow = Omit<Tables<'reserve_members'>, 'role'> & {
   role: 'owner' | 'member';
 };
-export type CatalogRow = Omit<Tables<'products'>, 'unit' | 'category' | 'photo_version'> & {
+export type CatalogRow = Omit<Tables<'products'>, 'unit' | 'photo_version'> & {
   photo_version?: number; // Older servers / offline snapshots omit this additive field.
   unit: 'g' | 'kg' | 'ml' | 'L' | 'pièce' | null;
-  category: 'Féculents' | 'Conserves' | 'Légumineuses' | 'Épicerie' | 'Autres' | null;
 };
+export type CategoryRow = Tables<'categories'>;
 export type StockRow = Tables<'product_stock'>;
 export type ShoppingRow = Tables<'shopping_items'>;
 export interface ReserveSnapshot {
   reserve: ReserveRow;
   members: MemberRow[];
+  categories: CategoryRow[];
   products: (CatalogRow & Pick<StockRow, 'quantity' | 'minimum'> & { stock_version: number })[];
   shopping: ShoppingRow[];
 }
@@ -26,7 +27,7 @@ export type ProductFields = Pick<
   | 'brand'
   | 'size'
   | 'unit'
-  | 'category'
+  | 'category_id'
   | 'photo_path'
   | 'off_barcode'
   | 'off_image_url'
@@ -51,13 +52,32 @@ export type ReserveCommand =
   | { action: 'delete_product'; payload: { product_id: UUID } }
   | {
       action: 'add_shopping';
-      payload: { id?: UUID; product_id?: UUID | null; name?: string; quantity: number };
+      payload: {
+        id?: UUID;
+        product_id?: UUID | null;
+        name?: string;
+        quantity: number;
+        category_id?: UUID | null;
+      };
     }
   | {
       action: 'update_shopping';
-      payload: { shopping_id: UUID; name?: string; quantity?: number; checked?: boolean };
+      payload: {
+        shopping_id: UUID;
+        name?: string;
+        quantity?: number;
+        checked?: boolean;
+        category_id?: UUID | null;
+      };
     }
   | { action: 'delete_shopping'; payload: { shopping_id: UUID } }
+  | { action: 'create_category'; payload: { id?: UUID; name: string; icon?: string } }
+  | {
+      action: 'update_category';
+      payload: { category_id: UUID; name?: string | null; icon?: string };
+    }
+  | { action: 'reorder_categories'; payload: { order: UUID[] } }
+  | { action: 'delete_category'; payload: { category_id: UUID; replacement_id?: UUID | null } }
   | { action: 'stock' | 'scan'; payload: { product_id: UUID; delta: number } }
   | {
       action: 'adjust_scan';
@@ -68,7 +88,8 @@ export type ReserveCommand =
 export interface ReceiptChanges {
   products: ReserveSnapshot['products'];
   shopping: ShoppingRow[];
-  removed: { products: UUID[]; shopping: UUID[] };
+  categories?: CategoryRow[];
+  removed: { products: UUID[]; shopping: UUID[]; categories?: UUID[] };
 }
 export interface MutationReceipt {
   revision: number;
@@ -76,6 +97,7 @@ export interface MutationReceipt {
   changes?: ReceiptChanges;
   product_id?: UUID;
   shopping_id?: UUID;
+  category_id?: UUID;
   stock?: number;
   stock_version?: number;
   scan_id?: UUID;

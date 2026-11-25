@@ -12,7 +12,6 @@ state.products.push({
   quantity: 2,
   size: 330,
   unit: 'ml',
-  category: 'Autres',
   updatedAt: '2026-10-30T12:00:00Z',
   external: {
     provider: 'open-food-facts',
@@ -30,7 +29,6 @@ if (new URLSearchParams(location.search).has('mixed')) {
     quantity: 4,
     size: 400,
     unit: 'g',
-    category: 'Épicerie',
     updatedAt: '2026-10-30T12:00:00Z',
     external: {
       provider: 'open-food-facts',

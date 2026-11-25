@@ -9,7 +9,8 @@ export interface ProductSuggestion {
   brand?: string;
   size?: number;
   unit?: 'g' | 'kg' | 'ml' | 'L' | 'pièce';
-  category?: 'Féculents' | 'Conserves' | 'Légumineuses' | 'Épicerie' | 'Autres';
+  /** Default category key proposed from the OFF taxonomy (see offCategoryKey). */
+  categoryKey?: string;
   packageText?: string;
   external: ExternalReference;
 }
@@ -114,15 +115,7 @@ export function parseOffProduct(value: unknown, barcode: string): LookupResult {
   )
     return { status: 'unavailable', reason: 'invalid' };
   const packageText = text(p.quantity, 100);
-  // Taxonomy identifiers are used, never arbitrary substring/name matching.
-  const tags = Array.isArray(p.categories_tags) ? p.categories_tags : [];
-  const category = tags.includes('en:canned-foods')
-    ? 'Conserves'
-    : tags.includes('en:legumes')
-      ? 'Légumineuses'
-      : tags.some((t) => ['en:pastas', 'en:rices', 'en:cereals'].includes(String(t)))
-        ? 'Féculents'
-        : undefined;
+  const categoryKey = offCategoryKey(Array.isArray(p.categories_tags) ? p.categories_tags : []);
   return {
     status: 'found',
     product: {
@@ -130,10 +123,35 @@ export function parseOffProduct(value: unknown, barcode: string): LookupResult {
       brand: text(p.brands, 80),
       ...parsePackage(packageText),
       packageText,
-      category,
+      categoryKey,
       external: { provider: 'open-food-facts', barcode, imageUrl: imageUrl(p.image_front_url) },
     },
   };
+}
+
+// OFF taxonomy tags to default category keys, most specific first. Identifiers only,
+// never substring or name matching.
+const offCategories: [string, string[]][] = [
+  ['alcools', ['en:alcoholic-beverages', 'en:wines', 'en:beers', 'en:spirits']],
+  ['surgeles', ['en:frozen-foods']],
+  ['conserves', ['en:canned-foods', 'en:canned-vegetables', 'en:canned-fishes']],
+  ['legumineuses', ['en:legumes', 'en:pulses']],
+  ['petit-dejeuner', ['en:breakfast-cereals', 'en:breakfasts', 'en:spreads', 'en:mueslis']],
+  ['feculents', ['en:pastas', 'en:rices', 'en:noodles', 'en:cereals-and-potatoes', 'en:cereals']],
+  ['sauces', ['en:sauces', 'en:condiments', 'en:tomato-sauces']],
+  ['epices', ['en:spices', 'en:salts', 'en:herbs', 'en:cooking-helpers']],
+  ['patisserie', ['en:flours', 'en:baking-decorations', 'en:sugars', 'en:dessert-mixes']],
+  ['pain', ['en:breads', 'en:viennoiseries']],
+  ['cremerie', ['en:dairies', 'en:cheeses', 'en:eggs', 'en:creams']],
+  ['viandes-poissons', ['en:meats', 'en:fishes', 'en:seafood']],
+  ['fruits-legumes', ['en:fresh-vegetables', 'en:fresh-fruits', 'en:fruits', 'en:vegetables']],
+  ['sucre', ['en:sweet-snacks', 'en:biscuits', 'en:chocolates', 'en:confectioneries']],
+  ['aperitif', ['en:salty-snacks', 'en:appetizers', 'en:crisps']],
+  ['boissons', ['en:beverages', 'en:waters', 'en:juices']],
+];
+export function offCategoryKey(tags: unknown[]): string | undefined {
+  const set = new Set(tags.map(String));
+  return offCategories.find(([, keys]) => keys.some((k) => set.has(k)))?.[0];
 }
 
 /** Validate the normalized Edge response again at the browser trust boundary. */
@@ -163,11 +181,10 @@ export function parseLookupResult(value: unknown, barcode: string): LookupResult
       brand: text(p.brand, 80),
       ...parsePackage(typeof p.size === 'number' ? `${p.size} ${String(p.unit)}` : undefined),
       packageText: text(p.packageText, 100),
-      category: ['Féculents', 'Conserves', 'Légumineuses', 'Épicerie', 'Autres'].includes(
-        String(p.category),
-      )
-        ? (p.category as ProductSuggestion['category'])
-        : undefined,
+      categoryKey:
+        typeof p.categoryKey === 'string' && /^[a-z][a-z-]{1,39}$/.test(p.categoryKey)
+          ? p.categoryKey
+          : undefined,
       external: p.external,
     },
   };

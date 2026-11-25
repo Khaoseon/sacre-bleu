@@ -6,6 +6,7 @@ import { ScanRecognition } from '../model';
 const snapshot = (revision = 1): ReserveSnapshot => ({
   reserve: { id: 'r', name: 'Réserve', owner_id: 'u', revision, created_at: '', updated_at: '' },
   members: [],
+  categories: [],
   products: [],
   shopping: [],
 });
@@ -147,6 +148,7 @@ describe('camera intentions through the existing shared store', () => {
         id: 's',
         reserve_id: 'r',
         product_id: 'p',
+        category_id: null,
         name: 'Produit',
         quantity: 0,
         checked: true,
