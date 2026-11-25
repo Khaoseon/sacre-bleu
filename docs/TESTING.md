@@ -41,7 +41,7 @@ Edge functions: serve them in another terminal with `npx supabase functions serv
 | `-- --stack`         | Only suites on the local stack (`db:start` and `env:local` first) |
 | `-- --engine=webkit` | Only one engine (`chromium` or `webkit`)                          |
 
-Chrome (system `channel: 'chrome'`) runs every suite. Playwright WebKit (`npx playwright install webkit`) also runs `foundations`, `finishing`, `i18n`, `off`, `photos`, `updates` and `release`. The other suites need Chrome-only CDP touch input or Chrome's fake camera. `phase5` stays on Chrome: Playwright WebKit does not intercept the restore request the suite drops. WebKit here is the desktop engine, not iOS Safari, and never a real camera.
+Chrome (system `channel: 'chrome'`) runs every suite. Playwright WebKit (`npx playwright install webkit`) also runs `foundations`, `finishing`, `i18n`, `off`, `photos` and `updates`. The other suites need Chrome-only CDP touch input or Chrome's fake camera. `phase5` stays on Chrome: Playwright WebKit does not intercept the restore request the suite drops. WebKit here is the desktop engine, not iOS Safari, and never a real camera.
 
 Harness suites mount the real `App` on [`scripts/browser/memory-backend.ts`](../scripts/browser/memory-backend.ts), an in-memory `ReserveBackend` that mirrors `mutate_reserve`. Tests read the server state with `window.fixture.state()` and inject failures with `window.fixture.fail('rejected' | 'uncertain')`, `hold()` and `finish()`. Stack suites (`phase5`, `two-scanners`, `release`) use disposable confirmed accounts and real RPCs; the runner starts the local `product-photo` function when it is not already served.
 
