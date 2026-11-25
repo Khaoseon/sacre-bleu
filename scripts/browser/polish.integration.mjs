@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const origin = 'http://127.0.0.1:5198';
-const output = 'docs/design/maison/regression';
+const output = 'test-results/maison/regression';
 const before = process.argv.includes('--before');
 const server = spawn(
   process.execPath,

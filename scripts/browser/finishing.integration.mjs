@@ -37,7 +37,7 @@ try {
   await page.route('**/*', (route) =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
   );
-  const captures = resolve('docs/design/phase7bc');
+  const captures = resolve('test-results/phase7bc');
   await mkdir(captures, { recursive: true });
   const fits = async () => {
     assert(

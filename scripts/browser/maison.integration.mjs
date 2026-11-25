@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const origin = 'http://127.0.0.1:5201';
-const output = 'docs/design/maison/screenshots';
+const output = 'test-results/maison/screenshots';
 const themes = ['light', 'maison', 'maison-night'];
 const server = spawn(
   process.execPath,
@@ -279,7 +279,7 @@ try {
   }
   assert.deepEqual(errors, []);
   await writeFile(
-    'docs/design/maison/contrasts.json',
+    'test-results/maison/contrasts.json',
     JSON.stringify(measurements, null, 2) + '\n',
   );
   // Contact sheet uses actual screenshots from above, not a reconstructed mockup.

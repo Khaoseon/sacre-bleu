@@ -50,16 +50,16 @@ try {
   const fits = async () =>
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await fits();
-  await mkdir('docs/design/phase7ba', { recursive: true });
+  await mkdir('test-results/phase7ba', { recursive: true });
   await stock.locator('.product-row img').first().waitFor();
-  await page.screenshot({ path: 'docs/design/phase7ba/stock-375.png' });
+  await page.screenshot({ path: 'test-results/phase7ba/stock-375.png' });
   await stock.getByRole('button', { name: 'Détails de Coca-Cola Original' }).click();
   await page.locator('dialog[open]').getByText('Source et crédits', { exact: true }).click();
   assert.equal(
     await page.locator('dialog[open]').getByRole('link', { name: 'CC BY-SA 3.0' }).count(),
     1,
   );
-  await page.screenshot({ path: 'docs/design/phase7ba/detail-375.png' });
+  await page.screenshot({ path: 'test-results/phase7ba/detail-375.png' });
   await page.locator('dialog[open]').getByRole('button', { name: 'Fermer', exact: true }).click();
   assert.equal(await stock.locator('.inventory-shelf').count(), 1);
   await stock.getByRole('button', { name: 'Vue compacte' }).click();
@@ -174,7 +174,7 @@ try {
       'Two full shelf controls fit at 320x568',
     );
   }
-  await page.screenshot({ path: 'docs/design/phase7ba/stock-320.png' });
+  await page.screenshot({ path: 'test-results/phase7ba/stock-320.png' });
   await page.evaluate(async () => {
     const i = await import('/src/i18n/index.ts');
     i.chooseLanguage('en');

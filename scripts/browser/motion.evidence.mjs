@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 const label = process.argv.includes('--before') ? 'before' : 'after';
 const rate = process.argv.includes('--slow') ? 4 : 1;
 const metricsOnly = process.argv.includes('--metrics-only');
-const output = `docs/design/motion/evidence/${label}${rate > 1 ? '-cpu4' : ''}${metricsOnly ? '-metrics' : ''}`;
+const output = `test-results/motion/evidence/${label}${rate > 1 ? '-cpu4' : ''}${metricsOnly ? '-metrics' : ''}`;
 const origin = 'http://127.0.0.1:5201';
 const baselineRoot = process.argv.includes('--baseline-root')
   ? resolve('.tmp/motion-baseline')
