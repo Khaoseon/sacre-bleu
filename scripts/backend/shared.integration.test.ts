@@ -11,7 +11,22 @@ import { parseLink, invitationLink } from '../../src/backend/links';
 import { SharedPantryStore } from '../../src/backend/store';
 import type { ReserveBackend } from '../../src/backend/contracts';
 import { publishedClient } from './legacy-client.mjs';
-import { initializeReserve } from './instance-init.mjs';
+
+/** Creates the first reserve for a confirmed account, idempotently by request ID. */
+async function initializeReserve(client: ReturnType<typeof isolatedClient>, requestId: string) {
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user?.email_confirmed_at || data.user.is_anonymous)
+    throw new Error('Confirmed account required');
+  const existing = await client.from('reserves').select('id');
+  if (existing.error) throw new Error('Cannot check existing membership');
+  if (existing.data.length) return 'Existing reserve found; nothing created.';
+  const result = await client.rpc('create_reserve', {
+    p_request_id: requestId,
+    p_name: 'Ma réserve',
+  });
+  if (result.error) throw new Error('Creation outcome unknown or rejected.');
+  return 'Private reserve initialized.';
+}
 
 const manifest = JSON.parse(readFileSync('node_modules/supabase/package.json', 'utf8'));
 const status = JSON.parse(

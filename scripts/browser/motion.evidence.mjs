@@ -11,7 +11,7 @@ const metricsOnly = process.argv.includes('--metrics-only');
 const output = `test-results/motion/evidence/${label}${rate > 1 ? '-cpu4' : ''}${metricsOnly ? '-metrics' : ''}`;
 const origin = 'http://127.0.0.1:5201';
 const baselineRoot = process.argv.includes('--baseline-root')
-  ? resolve('.tmp/motion-baseline')
+  ? resolve('test-results/motion-baseline')
   : process.cwd();
 const server = spawn(
   process.execPath,
@@ -187,7 +187,7 @@ try {
     await page.getByRole('button', { name: 'Annuler la dernière opération' }).click();
     await page.getByRole('button', { name: 'Continuer à scanner' }).click();
   });
-  if (!metricsOnly) await context.tracing.stop({ path: `.tmp/motion-${label}-${rate}.zip` });
+  if (!metricsOnly) await context.tracing.stop({ path: `test-results/motion-${label}-${rate}.zip` });
   const retained = new Set(results.flatMap((result) => result.frames.map((frame) => frame.file)));
   for (const file of await readdir(output)) {
     if (/^(navigation|sheet|quantity|shopping|scanner)-\d+\.jpg$/.test(file) && !retained.has(file))

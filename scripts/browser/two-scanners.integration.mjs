@@ -258,14 +258,14 @@ try {
     .locator('.lookup-indicator')
     .getByText('Recherche OFF dans', { exact: true })
     .waitFor();
-  mkdirSync('.tmp', { recursive: true });
-  await pages[0].screenshot({ path: '.tmp/scanner-off-cooldown.png' });
+  mkdirSync('test-results', { recursive: true });
+  await pages[0].screenshot({ path: 'test-results/scanner-off-cooldown.png' });
   await pages[0].evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
   await pages[0].setViewportSize({ width: 320, height: 844 });
   assert.ok(await pages[0].evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await pages[0].screenshot({ path: '.tmp/scanner-off-cooldown-dark.png' });
+  await pages[0].screenshot({ path: 'test-results/scanner-off-cooldown-dark.png' });
   await pages[0].setViewportSize({ width: 390, height: 844 });
   dropMutation = true;
   await present(pages[0], '3274080005003');

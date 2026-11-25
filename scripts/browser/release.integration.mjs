@@ -230,7 +230,7 @@ try {
       return r.left < p.left || r.right > p.right;
     }),
   );
-  mkdirSync('.tmp/phase7c', { recursive: true });
+  mkdirSync('test-results/phase7c', { recursive: true });
   const largeTextStockControl = stock.getByRole('button', {
     name: 'Retirer un Riz QA modifié',
     exact: true,
@@ -248,12 +248,12 @@ try {
     }),
     'Large text stock controls scroll clear of fixed navigation',
   );
-  await page.screenshot({ path: '.tmp/phase7c/large-text-320.png' });
+  await page.screenshot({ path: 'test-results/phase7c/large-text-320.png' });
   assert(!clipped, 'Large text stock controls remain reachable');
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));
   await page.setViewportSize({ width: 375, height: 812 });
-  mkdirSync('.tmp/phase7c', { recursive: true });
-  await page.screenshot({ path: '.tmp/phase7c/connected-stock-375.png' });
+  mkdirSync('test-results/phase7c', { recursive: true });
+  await page.screenshot({ path: 'test-results/phase7c/connected-stock-375.png' });
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await dialog.getByText('Compte et réserve', { exact: true }).click();
   await dialog.getByRole('button', { name: 'Exporter la réserve JSON', exact: true }).click();

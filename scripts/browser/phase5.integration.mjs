@@ -269,7 +269,7 @@ try {
     );
   }
   await page.getByLabel('Language', { exact: true }).selectOption('fr');
-  await mkdir('.tmp/phase5', { recursive: true });
+  await mkdir('test-results/phase5', { recursive: true });
   for (const width of [320, 390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(
@@ -286,7 +286,7 @@ try {
     );
     if (width === 320) {
       await page.locator('.restore-preview').scrollIntoViewIfNeeded();
-      await page.screenshot({ path: '.tmp/phase5/apercu-320.png', fullPage: true });
+      await page.screenshot({ path: 'test-results/phase5/apercu-320.png', fullPage: true });
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -503,8 +503,8 @@ try {
   );
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
-  await mkdir('.tmp/phase5', { recursive: true });
-  await page.screenshot({ path: '.tmp/phase5/logged-out.png', fullPage: true });
+  await mkdir('test-results/phase5', { recursive: true });
+  await page.screenshot({ path: 'test-results/phase5/logged-out.png', fullPage: true });
   console.log(
     'Phase 5 navigateur : export, validation, aperçu/confirmation, perte de réponse/reprise idempotente, conflit, PWA hors ligne/expiration, reconnexion, deux comptes et déconnexion multi-onglets réussis ; aucune requête externe.',
   );

@@ -177,7 +177,7 @@ try {
   const form = page.getByRole('dialog', { name: 'Modifier le produit' });
   await form.waitFor();
   await form.getByText('Informations produit', { exact: true }).click();
-  await mkdir('.tmp', { recursive: true });
+  await mkdir('test-results', { recursive: true });
   const measurements = [];
   for (const theme of ['light', 'dark']) {
     await page.evaluate((theme) => {
@@ -240,15 +240,15 @@ try {
             .evaluate((control) => control.labels[0].textContent.trim().length > 0),
         );
       measurements.push({ theme, width, rows });
-      await page.screenshot({ path: `.tmp/product-form-${theme}-${width}.png` });
+      await page.screenshot({ path: `test-results/product-form-${theme}-${width}.png` });
     }
   }
-  await writeFile('.tmp/product-form-metrics.json', JSON.stringify(measurements, null, 2));
+  await writeFile('test-results/product-form-metrics.json', JSON.stringify(measurements, null, 2));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await page.screenshot({ path: '.tmp/product-form-aligned-dark.png' });
+  await page.screenshot({ path: 'test-results/product-form-aligned-dark.png' });
   await swipe(320, 140, 360);
   assert.equal(await selected(), 'Stock');
   await form.locator('input[name="name"]').fill('Brouillon fictif');

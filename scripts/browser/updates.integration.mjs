@@ -10,7 +10,7 @@ const require = createRequire(
 );
 const { chromium } = require('playwright');
 const revisions = ['a'.repeat(40), 'b'.repeat(40)];
-const roots = [resolve('.tmp/update-build-a'), resolve('.tmp/update-build-b')];
+const roots = [resolve('test-results/update-build-a'), resolve('test-results/update-build-b')];
 for (let index = 0; index < roots.length; index++) {
   const child = spawn(
     process.execPath,
@@ -252,14 +252,14 @@ try {
     local: { ...localStorage },
     session: { ...sessionStorage },
   }));
-  await mkdir('.tmp', { recursive: true });
+  await mkdir('test-results', { recursive: true });
   for (const width of [320, 390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     assert.ok(await banner.evaluate((element) => element.scrollWidth <= element.clientWidth));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: '.tmp/app-update-banner.png' });
+  await page.screenshot({ path: 'test-results/app-update-banner.png' });
   await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
   await page.waitForURL(origin + '/');
   await page.getByRole('button', { name: 'Se connecter', exact: true }).waitFor();

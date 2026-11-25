@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 /** Local SDK recipe only: exercise the actual published V1 sources, not a reimplementation. */
 export async function publishedClient() {
   const ref = '9eca5d11a42d8839d822f56dadc9fbbb7aa6c801';
-  const target = resolve('.tmp/legacy-v1');
+  const target = resolve('test-results/legacy-v1');
   mkdirSync(target, { recursive: true });
   for (const name of ['errors', 'store', 'adapter']) {
     let source = execFileSync('git', ['show', `${ref}:src/backend/${name}.ts`], {

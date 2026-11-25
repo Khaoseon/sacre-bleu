@@ -541,8 +541,8 @@ try {
     'PASS motion: direct/reversed/slow/flick/cancel/multitouch/vertical/edge/resize/interrupted navigation; modal lifecycle/focus/draft/viewport; confirmed quantities/check/delete/undo/rejection/uncertainty; scanner failure presentation; live CSS+JS reduced motion; 3 themes × 4 widths; late photo. Synthetic Chrome only.',
   );
 } finally {
-  await mkdir('.tmp', { recursive: true });
-  await context?.tracing.stop({ path: '.tmp/motion-transitions.zip' });
+  await mkdir('test-results', { recursive: true });
+  await context?.tracing.stop({ path: 'test-results/motion-transitions.zip' });
   await browser?.close();
   server.kill();
 }
