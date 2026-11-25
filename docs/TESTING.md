@@ -20,16 +20,18 @@ Ports on loopback: API 55321, PostgreSQL 55322, Mailpit 55324. Use disposable fi
 ```sh
 npm run db:start
 npm run db:reset          # erases the local database
-npm run test:db           # pgTAP: RLS/grants, constraints, rollback, idempotency, scan compensation, OFF budget, restore
+npm run test:db           # pgTAP: RLS/grants, refusal codes, receipts, categories, computed list, put-away, retention
 npm run db:lint
 npm run test:db:concurrency
-npm run test:db:api       # Auth/RLS through the Data API, then the shared SDK suite (Mailpit, legacy client, uncertain replay)
+npm run test:db:api       # Auth/RLS through the Data API, the shared SDK suite (Mailpit, uncertain replay) and the contract scenarios on SQL
 npm run db:types          # after a migration; never edit src/backend/database.generated.ts by hand
 ```
 
-The shared SDK suite needs commit `9eca5d11a42d8839d822f56dadc9fbbb7aa6c801` in local history (full clone).
+Contract scenarios ([`scripts/backend/contract.scenarios.ts`](../scripts/backend/contract.scenarios.ts)) are one list of business rules run twice: on the in-memory backend of the browser fixtures (`npm test`) and on the local SQL (`npm run test:db:api`). A rule changed on one side only fails one of the two runs.
 
-Edge functions: serve them in another terminal with `npx supabase functions serve --no-verify-jwt`, then `npm run test:edge` (private photo processor and OFF lookup authorization; neither calls Open Food Facts). `npm run test:backup` checks archive and restore planning (GnuPG needed for the encryption round trip).
+Migration rehearsal on a real copy (local stack only): `node scripts/backend/rehearse.mjs <extraction folder> [--patch <untracked SQL>]` compares aggregate totals before and after the pending migrations ([BACKEND.md](BACKEND.md)).
+
+Edge function: serve it in another terminal with `npx supabase functions serve --no-verify-jwt`, then `npm run test:edge` (OFF lookup authorization; it never calls Open Food Facts). `npm run test:backup` checks archive and restore planning (GnuPG needed for the encryption round trip).
 
 ## Browser suites
 
@@ -41,13 +43,13 @@ Edge functions: serve them in another terminal with `npx supabase functions serv
 | `-- --stack`         | Only suites on the local stack (`db:start` and `env:local` first) |
 | `-- --engine=webkit` | Only one engine (`chromium` or `webkit`)                          |
 
-Chrome (system `channel: 'chrome'`) runs every suite. Playwright WebKit (`npx playwright install webkit`) also runs `foundations`, `finishing`, `i18n`, `off`, `photos` and `updates`. The other suites need Chrome-only CDP touch input or Chrome's fake camera. `phase5` stays on Chrome: Playwright WebKit does not intercept the restore request the suite drops. WebKit here is the desktop engine, not iOS Safari, and never a real camera.
+Chrome (system `channel: 'chrome'`) runs every suite. Playwright WebKit (`npx playwright install webkit`) also runs `foundations`, `finishing`, `i18n`, `off`, `photos` and `updates`. The other suites need Chrome-only CDP touch input or Chrome's fake camera. `phase5` stays on Chrome (offline reload and service worker checks). WebKit here is the desktop engine, not iOS Safari, and never a real camera.
 
-Harness suites mount the real `App` on [`scripts/browser/memory-backend.ts`](../scripts/browser/memory-backend.ts), an in-memory `ReserveBackend` that mirrors `mutate_reserve`. Tests read the server state with `window.fixture.state()` and inject failures with `window.fixture.fail('rejected' | 'uncertain')`, `hold()` and `finish()`. Stack suites (`phase5`, `two-scanners`, `release`) use disposable confirmed accounts and real RPCs; the runner starts the local `product-photo` function when it is not already served.
+Harness suites mount the real `App` on [`scripts/browser/memory-backend.ts`](../scripts/browser/memory-backend.ts), an in-memory `ReserveBackend` that implements the same actions, refusal codes and receipts as `mutate_reserve` (kept honest by the contract scenarios). Tests read the server state with `window.fixture.state()` and inject failures with `window.fixture.fail('rejected' | 'uncertain')`, `hold()` and `finish()`. Stack suites (`phase5`, `two-scanners`, `release`) use disposable confirmed accounts and real RPCs; the second member is added with `private.add_member`.
 
 Run one suite directly: `node scripts/browser/motion.integration.mjs`, or `E2E_BROWSER=webkit node scripts/browser/off.integration.mjs`. Captures and traces go to the ignored `test-results/`.
 
-The unit tests `src/scan.test.ts` and `src/shoppingRestore.test.ts` and the `shop-scanner`, `two-scanners`, `polish` and `motion` suites lock today's scanner and shopping behaviour (pause after a read, "Continuer à scanner", native sheets). They will be rewritten with phases 3 and 4.
+The unit tests `src/scan.test.ts` and `src/shoppingRestore.test.ts` and the `shop-scanner`, `two-scanners`, `polish` and `motion` suites lock today's scanner and shopping screens (pause after a read, "Continuer à scanner", native sheets). Their data expectations follow the phase 1 rules (scans no longer change manual lines, products in alert appear on the list); `polish` and `motion` remove thresholds from their fixture to exercise manual rows only. They will be rewritten with phases 3 and 4.
 
 Known gap: the PWA update suite now checks blockers on the sign-in screen only. The signed-in blockers (open editor, shopping draft, scanner page) ran on the removed demo and need a reachable backend in a production build.
 

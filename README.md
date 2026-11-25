@@ -13,16 +13,16 @@ Sacré bleu is a private, installable web app that two people use to track the s
 
 - Search and edit products, adjust whole-package quantities, and keep products at zero stock.
 - Scan EAN/UPC barcodes with the camera or type them; adjust or undo a scan while it is still current.
-- Share a shopping list. Adding stock by scan reduces the linked shopping quantity; checking an item never changes stock.
+- Share a shopping list whose automatic part is computed from stock, alert thresholds and targets; manual lines add to it. Checking an item never changes stock.
 - Prefill unknown products from Open Food Facts, with editable suggestions and a manual fallback.
-- Read the last synchronized pantry offline (read-only), export JSON and restore it through an owner-only preview.
-- Private product photos and invitation by link (both under review in phase 1).
+- Read the last synchronized pantry offline (read-only) and export it as JSON.
+- A per-household category taxonomy, and an image for every product (household photo, OFF image or category icon).
 
 There is no demo or local-only mode: the app always works on a shared reserve.
 
 ## How it is built
 
-React and strict TypeScript in a Vite PWA. Supabase provides Auth, PostgreSQL and two Edge Functions (Open Food Facts lookup, private photos); Cloudflare Pages serves the static frontend. Synchronization polls every 5 seconds.
+React and strict TypeScript in a Vite PWA. Supabase provides Auth, PostgreSQL and one Edge Function (Open Food Facts lookup); Cloudflare Pages serves the static frontend. Synchronization polls every 5 seconds.
 
 - PostgreSQL arbitrates shared changes: every shared write is an authorized RPC (`mutate_reserve`), serialized per reserve, idempotent by request UUID.
 - RLS protects reads; privileged functions have explicit grants and an empty `search_path`.

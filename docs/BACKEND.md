@@ -1,72 +1,93 @@
 # Backend contracts
 
-Current architecture and invariants. Eight SQL migrations in `supabase/migrations/` are the executable schema; generated TypeScript describes structure, not permissions. Phase 1 of the redesign will consolidate them (see [refonte/AUDIT.md](refonte/AUDIT.md), DT-4 and P12).
+Current architecture and invariants after phase 1 of the redesign ([refonte/PHASE1.md](refonte/PHASE1.md)). The SQL migrations in `supabase/migrations/` are the executable schema: the eight historical ones (still applied on the hosted project) and the phase 1 ones (`20261126*`, local and staging only until the cutover described below). Generated TypeScript describes structure, not permissions.
 
 ## Data and authorization
 
-| Schema/table                  | Responsibility                                                         |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `public.reserves`             | Owner and monotonic reserve revision                                   |
-| `public.reserve_members`      | Owner/member roles, maximum two                                        |
-| `public.products`             | Catalogue, per-reserve barcode, package/category, photo/OFF provenance |
-| `public.product_stock`        | One stock row per product, quantity 0–9999, minimum, version           |
-| `public.shopping_items`       | Free-text or linked entries, quantity, check state and version         |
-| `private.invitations`         | Target email, hashed secret, expiry/use/revocation                     |
-| `private.requests`            | Per-user/request UUID payload and idempotency receipt                  |
-| `private.scan_operations`     | Scan totals/versions and shopping state needed for compensation        |
-| `private.product_lookup_gate` | Project-wide OFF slot and cooldown reason                              |
+| Schema/table                  | Responsibility                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `public.reserves`             | Owner and monotonic reserve revision                                            |
+| `public.reserve_members`      | Owner/member roles, maximum two                                                 |
+| `public.categories`           | Per-reserve taxonomy: default `key` or household `name`, `icon`, `sort_order`   |
+| `public.products`             | Catalogue, per-reserve barcode, package, `category_id`, photo and OFF reference |
+| `public.product_stock`        | One row per product: quantity 0–9999, `minimum` (alert threshold), `target`     |
+| `public.shopping_items`       | Manual lines: free text (with `category_id`) or product-linked                  |
+| `public.shopping_marks`       | State of automatic lines only: checked, dismissed, `quantity_offset`            |
+| `private.requests`            | Per-user/request UUID parameters and receipt (purged after 30 days)             |
+| `private.scan_operations`     | Scan totals and versions needed for correction and undo (purged after 30 days)  |
+| `private.product_photos`      | Household JPEG bytes (≤ 500 kB, 40 per reserve)                                 |
+| `private.product_lookup_gate` | Project-wide OFF slot and cooldown reason                                       |
 
-Composite foreign keys prevent cross-reserve links. RLS is enabled on application tables. Exposed tables grant authenticated clients SELECT with membership policies; direct client INSERT/UPDATE/DELETE is not the write path. `private` is not an API schema and its tables have no direct client access. Anonymous clients cannot read pantry data or execute application RPCs.
+Composite foreign keys prevent cross-reserve links (products, stock, categories, marks, shopping). RLS is enabled on every application table; authenticated members get SELECT through membership policies; no client has INSERT/UPDATE/DELETE. `private` is not an API schema. Privileged functions are `security definer` with an empty `search_path`, qualified names and explicit grants; default public execution is revoked. Anonymous clients cannot read pantry data or execute application RPCs.
 
-Mutating RPCs check non-anonymous authentication, confirmed email and membership; privileged actions also require ownership. Privileged functions use `search_path = ''`, qualified names and explicit execution grants, revoking default public execution. User-supplied role metadata grants no authority. The OFF lookup Edge Function uses a user's JWT and public project key, not a service-role key. The private-photo processor has the separate server-only privilege described below.
+A member account can be deleted from the Supabase dashboard: membership, receipts and scan records cascade. The owner account is protected (`restrict`) while it owns a reserve, so the other member's reserve is never deleted as a side effect.
 
-## Public functions and typed client
+Members are added by the project owner in the SQL editor, never by a client RPC:
 
-| Function                                                                     | Contract                                                             |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `create_reserve(p_request_id, p_name)`                                       | Create an empty reserve and its owner membership                     |
-| `invite_member(p_request_id, p_reserve_id, p_email)`                         | Owner generates a targeted 24-hour invitation                        |
-| `accept_invitation(p_request_id, p_invitation_id, p_token)`                  | Confirmed matching account accepts, within capacity                  |
-| `get_reserve_snapshot(p_reserve_id)`                                         | Consistent single-statement read under RLS; outsider gets no reserve |
-| `mutate_reserve(p_request_id, p_reserve_id, p_action, p_payload)`            | Catalogue, stock, shopping and scanner commands                      |
-| `restore_reserve(p_request_id, p_reserve_id, p_expected_revision, p_backup)` | Owner-only validated atomic replacement                              |
-| `claim_product_lookup_slot(p_cooldown_seconds)`                              | Authorized project-wide OFF budget with reason/delay                 |
-| `claim_product_lookup(p_cooldown_seconds)`                                   | Legacy boolean interface to the same gate                            |
+```sql
+select private.add_member('<reserve id>', '<confirmed email>');
+```
 
-Check exact parameter types in [generated definitions](../src/backend/database.generated.ts). Commands are modeled in [contracts.ts](../src/backend/contracts.ts), implemented by [adapter.ts](../src/backend/adapter.ts). `restore` is dispatched to its dedicated RPC, not sent as a `mutate_reserve` action.
+## Public functions
 
-Catalogue commands create product/stock together; update only fields explicitly provided, retaining absent fields and clearing explicit nullable fields. Existing stock cannot be overwritten by metadata editing. Delete detaches shopping before removing the product. Shopping commands reject unknown/sensitive fields and never associate free text by name. `stock` applies an integer delta without changing shopping; `scan` also reduces unchecked linked shopping when positive. `adjust_scan` sends `scan_id`, its expected version and an absolute total; `undo_scan` compensates the identified operation.
+| Function                                                          | Contract                                                                                                             |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `create_reserve(p_request_id, p_name)`                            | Empty reserve, owner membership and the 18 default categories                                                        |
+| `get_reserve_snapshot(p_reserve_id)`                              | One consistent read under RLS: reserve, members, categories, products (with stock, minimum, target), marks, shopping |
+| `get_reserve_revision(p_reserve_id)`                              | The revision alone, for light polling; null for an outsider                                                          |
+| `mutate_reserve(p_request_id, p_reserve_id, p_action, p_payload)` | Every reserve write (actions below)                                                                                  |
+| `read_product_photo(p_reserve_id, p_product_id, p_path)`          | Base64 photo bytes for a member, `Cache-Control: no-store`                                                           |
+| `claim_product_lookup_slot(p_cooldown_seconds)`                   | Authorized project-wide OFF budget with reason/delay (`claim_product_lookup` is its boolean form)                    |
 
-## Locking, idempotency and compensation
+`mutate_reserve` is a thin dispatcher: it checks the idempotency key, locks the reserve row, calls `private.act_<action>(reserve, request, payload)`, increments the revision once and stores the receipt. Adding an action means adding one such function; the dispatcher is never copied. Every stock change goes through `private.apply_stock_delta`.
 
-Each intention gets one UUID. A transaction-level user/request lock serializes retries; a reused UUID with different parameters is refused. Business effects and the successful receipt commit together, with no success receipt on rollback. Each adjustment/undo is a new intention with its own UUID, retaining the original scan ID and latest confirmed scan version.
+| Action                                                                        | Effect                                                                                                         |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `create_product`, `update_product`, `delete_product`                          | Catalogue and stock row together; metadata edits never overwrite stock; deletion detaches manual lines         |
+| `stock`, `scan`, `adjust_scan`, `undo_scan`                                   | Integer deltas; scans record their total for the author's absolute correction or undo; no shopping side effect |
+| `stock_batch`                                                                 | Several deltas (one per product, ≤ 200), all or none, one revision                                             |
+| `add_shopping`, `update_shopping`, `delete_shopping`                          | Manual lines; adding a product in alert without a manual line corrects its automatic line instead              |
+| `mark_shopping`                                                               | Check, dismiss or correct an automatic line (`quantity` is the wanted total, stored as an offset)              |
+| `clear_checked`                                                               | Removes every checked manual item and automatic mark; never touches stock                                      |
+| `put_away`                                                                    | Confirmed quantities enter stock and the listed cart lines leave the list, in one transaction and one revision |
+| `create_category`, `update_category`, `reorder_categories`, `delete_category` | Taxonomy edits; deletion moves products and free items to a replacement or to no category                      |
+| `photo`                                                                       | Replace or remove the household photo (digest and JPEG signature checked, bytes never kept in receipts)        |
 
-All reserve writers acquire the reserve row lock before changing its rows. This deliberately coarse serialization suits two users and simplifies lock order. Two additions accumulate; two withdrawals of the last package produce one success and one refusal. Constraints also enforce quantity bounds. No general automatic deadlock/retry loop is used to reinterpret a refused business operation.
+### Computed shopping list
 
-Compensation belongs to the scan author and requires matching scan/stock/shopping versions and reserve revision. An intervening change elsewhere in the reserve also invalidates it conservatively. Apply only the affected inverse movement/shopping projection, never an old global snapshot. HTTP 409 with JSON code `40001` indicates stale compensation; the sixth migration uses SQLSTATE `PGRST` to avoid PostgREST's automatic serialization retry behavior while preserving that client-visible code.
+A product is in alert when `minimum` is set and `quantity < minimum`; its automatic line asks for `coalesce(target, minimum) − quantity`. The line is computed by the client (`model.shoppingLines`), never written. One line per product: an existing manual linked line wins over the automatic one; a dismissed automatic line stays hidden until the stock comes back. `shopping_marks` rows exist only while their product is in alert: the stock movement or threshold change that ends the alert erases them in the same transaction.
 
-Replays return historical receipts. The [client store](../src/backend/store.ts) reads a current snapshot before success, checks its revision against the receipt, and invalidates stale scan controls. Unknown write outcomes retain the same UUID and parameters in account/reserve-scoped `sessionStorage`, blocking subsequent writes until resolved. The journal is not an offline write queue. Receipts have no automatic purge; retention is part of the idempotency promise.
+### Receipts and refusals
 
-Metadata/manual shopping changes are partial writes with the last explicitly submitted value winning. They do not have the stricter scan-compensation semantics. Atomic replacement uses the same reserve lock, a preview revision, fresh remapped IDs and one receipt transaction; see [PHASE5.md](PHASE5.md).
+A receipt carries `revision` and `changes`: changed `products` (snapshot shape), their `marks` (exactly the current mark of each listed product, none when absent), changed `shopping` and `categories`, and removed ids. A client that knows revision N applies the receipt of revision N+1 directly; otherwise it reads the snapshot. A replay returns the historical receipt.
 
-## Invitations and session boundary
+Refusals keep their SQLSTATE class and carry a stable code as message (`product_not_found`, `stock_insufficient`, `barcode_taken`, `invalid_payload`, `category_not_found`…). Conflicts (`scan_stale`, `photo_stale`, `not_in_alert`, `manual_line`) travel as SQLSTATE `PGRST` so PostgREST answers HTTP 409 with JSON code `40001` without retrying. The client maps codes to texts in [errors.ts](../src/backend/errors.ts).
 
-Only the owner invites. A 256-bit random secret is stored as a SHA-256 hash, expires in 24 hours and is consumable only by the confirmed matching email. Reserve/invitation locking prevents a third member or double consumption. New invitations revoke older usable links. The secret is returned on first creation only; replay returns metadata with a null token. If that first response is lost, a newly identified invitation is needed.
+## Locking, idempotency and retention
 
-The UI removes the invitation fragment immediately after consuming it in memory. No invitation email is sent by the RPC. Do not persist/log fragments or conflate business invitations with Supabase Dashboard account invitations.
+Each intention has one UUID. A transaction-level lock per user and request serializes retries; a reused UUID with different parameters is refused (`idempotency_key_reused`). Business effects and the receipt commit together. All reserve writers lock the reserve row first: coarse, simple serialization for two people. Scan correction belongs to its author and requires the same scan version, stock version and reserve revision; any later reserve write refuses it explicitly.
 
-## Private product photos (V1.1 7B-D)
+Receipts and scan records older than 30 days are purged as writes happen: the idempotency promise lasts 30 days, so the client gives up uncertain intentions well before.
 
-The eighth migration adds a product photo version, private bounded JPEG rows and processing-rate counters. Only authenticated confirmed members can execute the download/budget RPCs; only the trusted photo Edge processor can execute the commit RPC. Table writes remain ungranted, and all new privileged functions retain an empty `search_path`. Photo bytes/reference/revision/receipt replace or delete transactionally, including legacy product deletion. No Supabase Storage bucket or policy is needed. [7B-D architecture, evidence and separately authorized rollout/rollback](design/PHASE7BD.md) describes quotas, lost-response fencing, online-only Blob URLs and photo-aware administrative backup. User JSON v1 and its non-null-photo loss guard remain unchanged.
+## Tests
 
-## Code and verification map
+- `supabase/tests/database/`: pgTAP (authorization, grants, constraints, every refusal code, receipts, categories, computed list, put-away, retention).
+- `scripts/backend/concurrency.integration.mjs`: overlapping real connections (concurrent deltas, withdrawals, idempotency races, stale corrections, put-away against a scan, member limit).
+- `scripts/backend/contract.scenarios.ts`: one list of business scenarios run against the in-memory backend of the browser fixtures (`npm test`) and against the local SQL (`npm run test:db:api`).
+- Auth/API and shared SDK tests cover sessions, outsiders, mail confirmation and the HTTP shape of refusals.
 
-- `Root.tsx`: Auth, active data source and sharing; `backend/auth.ts` and `links.ts`: session/link handling.
-- `backend/store.ts` and `usePantry.ts`: confirmed snapshots, bounded requests, recovery and visible-page polling.
-- `model.ts`: pure rules and backup validation; `storage.ts`: portable JSON export and the account/project-scoped offline copy.
-- `supabase/migrations/`: eight ordered migrations, ending in private product photos. No seed data.
-- `supabase/tests/database/`: pgTAP authorization, grants, constraints, rollback, provider budget and restore assertions.
-- `scripts/backend/concurrency.integration.mjs`: overlapping real connections, observed lock contention, retries/corrections/restore races.
-- Auth/API and shared SDK tests cover identities, outsiders and mail confirmation; the historical API fixture confirms accounts through SQL, while the shared test exercises Mailpit delivery.
+After a migration: `npm run db:reset`, then `npm run test:db`, `npm run test:db:concurrency`, `npm run test:db:api`, then `npm run db:types`. Never edit generated types by hand or run fixtures against a hosted project.
 
-After a migration, deliberately reset a disposable local stack, run the database/contention/Auth suites, then `npm run db:types` and review generated changes. Do not hand-edit generated types or run fixtures against hosted projects. [TESTING.md](TESTING.md) gives commands and separates automation from device evidence.
+## Production rollout procedure
+
+Reusable for the cutover (after phase 4) and for phase 5. Every step that touches a hosted project needs the owner's explicit request in the chat; the staging project goes through the same steps first.
+
+1. **Freeze**: both phones stop using the app; note the time.
+2. **Backup**: `npm run backup:cloud -- --project-ref <ref> --destination <folder outside Git>` in an interactive terminal, then `npm run backup:verify` and `npm run backup:extract` ([BACKUP.md](BACKUP.md)). The tool requires the hosted migration history to match what it supports; update it with the migrations being rolled out before the next use.
+3. **Rehearsal on a fresh copy**: `node scripts/backend/rehearse.mjs <extraction> [--patch <untracked data patch>]` on the local stack. Before and after totals must match, or every difference must be explained (see [refonte/PHASE1.md](refonte/PHASE1.md) for the expected kinds). Run the backend and browser suites on the migrated copy's schema.
+4. **Push**: `npx supabase db push --linked` after reviewing `npx supabase migration list --linked`; redeploy the Edge function `product-lookup` when its shared code changed.
+5. **Deploy** the matching front (preview first, then production) and update the PWA on both phones.
+6. **Totals**: read the same aggregate totals on the hosted project (`scripts/backend/rehearsal-totals.sql`: aggregate counts only, through a session-temporary function) and compare them with the rehearsal.
+7. **Clean up**: delete the plaintext extraction; keep the encrypted archive and its passphrase separately.
+
+Rollback after a push is a restore from the archive into a new project ([BACKUP.md](BACKUP.md)); this is why step 3 must be green before step 4.

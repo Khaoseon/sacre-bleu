@@ -6,7 +6,7 @@
 | Current product rules                      | [SPEC.md](SPEC.md)                                                                      |
 | Tables, RPCs, locking and idempotency      | [BACKEND.md](BACKEND.md)                                                                |
 | Camera scanner and Open Food Facts         | [SCANNER.md](SCANNER.md), [OPEN_FOOD_FACTS.md](OPEN_FOOD_FACTS.md)                      |
-| Offline copy, JSON export and restore      | [OFFLINE.md](OFFLINE.md)                                                                |
+| Offline copy and JSON export               | [OFFLINE.md](OFFLINE.md)                                                                |
 | Administrator backups (kept until phase 1) | [BACKUP.md](BACKUP.md)                                                                  |
 | French and English interface               | [I18N.md](I18N.md)                                                                      |
 | Tests and how to run them                  | [TESTING.md](TESTING.md)                                                                |
