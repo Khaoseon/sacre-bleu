@@ -1,0 +1,320 @@
+[
+  {
+    "step": "accounts",
+    "a": "android-3bb6fdc8@example.test",
+    "b": "iphone-c49377ed@example.test"
+  },
+  {
+    "step": "auth-android",
+    "file": "01-android-connexion.jpg"
+  },
+  {
+    "step": "auth-iphone",
+    "file": "02-iphone-connexion.jpg"
+  },
+  {
+    "step": "after-login-A",
+    "file": "03-android-premiere-connexion.jpg",
+    "text": "Sacré bleu\n.\nVotre réserve.\n\nandroid-3bb6fdc8@example.test\n\nCréer une réserve vide\nNom de la réserve\nCréer la réserve\nSe déconnecter"
+  },
+  {
+    "step": "stock-empty",
+    "file": "04-android-stock-vide.jpg"
+  },
+  {
+    "step": "settings",
+    "file": "05-android-reglages.jpg"
+  },
+  {
+    "step": "invite-link",
+    "hasFragment": true,
+    "file": "06-android-invitation.jpg"
+  },
+  {
+    "step": "invite-landing",
+    "file": "07-iphone-lien-invitation.jpg",
+    "url": "http://127.0.0.1:5173/"
+  },
+  {
+    "step": "invite-after-login",
+    "file": "08-iphone-apres-connexion.jpg",
+    "text": "Sacré bleu\n.\nVotre réserve.\n\niphone-c49377ed@example.test\n\nRejoindre la réserve\n\nL’invitation doit correspondre à votre adresse email confirmée.\n\nAccepter l’invitationIgnorer cette invitation\nSe déconnecter"
+  },
+  {
+    "step": "B-joined",
+    "file": "09-iphone-stock-vide.jpg"
+  },
+  {
+    "step": "form-open-focus",
+    "focused": "input[name=name]",
+    "saveMs": 131
+  },
+  {
+    "step": "stock-filled",
+    "file": "10-android-stock-rempli.jpg"
+  },
+  {
+    "step": "form",
+    "focus": "input[name=name]",
+    "file": "11-android-formulaire-produit.jpg"
+  },
+  {
+    "step": "shopping-autofill",
+    "rowsWithProductsUnderMinimum": 0,
+    "file": "12-android-courses-vide-malgre-seuils.jpg"
+  },
+  {
+    "step": "replenish",
+    "file": "13-android-reapprovisionner.jpg"
+  },
+  {
+    "step": "shopping-search",
+    "file": "14-android-courses-recherche.jpg"
+  },
+  {
+    "step": "shopping-list",
+    "focus": "input#shopping-entry",
+    "file": "15-android-courses-liste.jpg"
+  },
+  {
+    "step": "rapid-taps",
+    "intended": 4,
+    "results": ["tap", "tap", "tap", "tap"],
+    "before": 2,
+    "after": 6,
+    "ms": 3258,
+    "file": "16-android-stock-taps-rapides.jpg"
+  },
+  {
+    "step": "rapid-taps-250ms",
+    "intended": 4,
+    "results": ["tap", "disabled", "disabled", "disabled"],
+    "before": 6,
+    "after": 7,
+    "ms": 3754,
+    "file": "17-android-stock-taps-latence.jpg"
+  },
+  {
+    "step": "scanner-idle",
+    "file": "18-android-scanner-repos.jpg"
+  },
+  {
+    "step": "scanner-running",
+    "video": {
+      "w": 372,
+      "h": 361,
+      "y": 142
+    },
+    "viewport": {
+      "width": 412,
+      "height": 839
+    },
+    "file": "19-android-scanner-camera.jpg"
+  },
+  {
+    "step": "scan-known-settled",
+    "file": "20-android-scan-resultat-stable.jpg"
+  },
+  {
+    "step": "scan-known",
+    "msToResult": 436,
+    "videoBefore": {
+      "w": 372,
+      "h": 361,
+      "y": 142
+    },
+    "videoAfter": {
+      "w": 372,
+      "h": 176,
+      "y": 142
+    },
+    "focus": "body",
+    "file": "21-android-scan-resultat.jpg"
+  },
+  {
+    "step": "chain-without-continue",
+    "thonBefore": 1,
+    "thonAfter": 1,
+    "status": "Lecture en pause",
+    "file": "22-android-scan-enchainement-bloque.jpg"
+  },
+  {
+    "step": "chain-after-continue",
+    "thonAfter": 2
+  },
+  {
+    "step": "same-product-again",
+    "thonAfter": 2,
+    "shopping": [
+      {
+        "name": "Lait demi-écrémé",
+        "quantity": 4,
+        "checked": false
+      },
+      {
+        "name": "Papier toilette",
+        "quantity": 1,
+        "checked": false
+      }
+    ]
+  },
+  {
+    "step": "scan-unknown-form",
+    "focus": "input[name=name]",
+    "vv": {
+      "h": 839,
+      "scrollY": 0
+    },
+    "file": "23-android-scan-inconnu-formulaire.jpg"
+  },
+  {
+    "step": "scan-unknown-after",
+    "video": {
+      "w": 372,
+      "h": 176,
+      "y": 142
+    },
+    "file": "24-android-scan-inconnu-apres.jpg"
+  },
+  {
+    "step": "scan-retirer",
+    "file": "25-android-scan-retrait.jpg"
+  },
+  {
+    "step": "scanner-after-nav",
+    "modeAfterNavigation": "true",
+    "cameraStatus": "idle",
+    "file": "26-android-scanner-retour-navigation.jpg"
+  },
+  {
+    "step": "B-stock",
+    "file": "27-iphone-stock.jpg"
+  },
+  {
+    "step": "B-shopping",
+    "file": "28-iphone-courses.jpg"
+  },
+  {
+    "step": "propagation-ms",
+    "ms": 152
+  },
+  {
+    "step": "B-checked",
+    "file": "29-iphone-courses-cochee.jpg"
+  },
+  {
+    "step": "stock-after-check",
+    "stock": [
+      {
+        "name": "Lait demi-écrémé",
+        "quantity": 0
+      },
+      {
+        "name": "Lentilles vertes",
+        "quantity": 6
+      },
+      {
+        "name": "Penne rigate",
+        "quantity": 4
+      },
+      {
+        "name": "Surligneur",
+        "quantity": 1
+      },
+      {
+        "name": "Thon au naturel",
+        "quantity": 2
+      }
+    ]
+  },
+  {
+    "step": "B-scan",
+    "video": {
+      "w": 353,
+      "h": 138,
+      "y": 142
+    },
+    "file": "30-iphone-scan-resultat.jpg"
+  },
+  {
+    "step": "concurrent",
+    "penne": 7
+  },
+  {
+    "step": "idle-30s",
+    "snapshotCalls": 6,
+    "bytes": 19842
+  },
+  {
+    "step": "offline",
+    "plusDisabled": true,
+    "file": "31-android-hors-ligne.jpg"
+  },
+  {
+    "step": "offline-shopping",
+    "checkDisabled": true,
+    "file": "32-android-hors-ligne-courses.jpg"
+  },
+  {
+    "step": "preferences",
+    "file": "33-android-preferences.jpg"
+  },
+  {
+    "step": "FAILED english",
+    "error": "locator.click: Timeout 8000ms exceeded."
+  },
+  {
+    "step": "a11y-stock-en",
+    "small": [
+      "35x44 Settings",
+      "35x44 Remove Papier toilette from shopping",
+      "35x44 Remove Lait demi-écrémé from shopping"
+    ],
+    "unnamed": []
+  },
+  {
+    "step": "320-Stock",
+    "overflow": 0,
+    "file": "36-320-stock.jpg"
+  },
+  {
+    "step": "320-Scanner",
+    "overflow": 0,
+    "file": "37-320-scanner.jpg"
+  },
+  {
+    "step": "320-À acheter",
+    "overflow": 0,
+    "file": "38-320-a-acheter.jpg"
+  },
+  {
+    "step": "after-logout",
+    "local": ["app-reserve.theme.v1"],
+    "session": []
+  },
+  {
+    "step": "rpc",
+    "counts": {
+      "A": {
+        "create_reserve": 1,
+        "get_reserve_snapshot": 37,
+        "invite_member": 1,
+        "mutate_reserve": 17
+      },
+      "B": {
+        "accept_invitation": 1,
+        "get_reserve_snapshot": 21,
+        "mutate_reserve": 3
+      }
+    },
+    "bytes": {
+      "A": 106639,
+      "B": 64901
+    }
+  },
+  {
+    "step": "errors",
+    "errors": [],
+    "external": []
+  }
+]
