@@ -25,6 +25,8 @@ const suites = [
   harness('maison'),
   stack('phase5'),
   stack('two-scanners'),
+  // Phase 2 acceptance: latency, held replies, refusals, reload, polling cost, propagation.
+  stack('writes'),
   // release stays on Chrome: its photo-removal step failed once in five runs on WebKit (to investigate).
   stack('release'),
 ];
