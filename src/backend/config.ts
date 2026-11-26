@@ -33,7 +33,9 @@ export function backendEnvironmentError(
     const privateIp =
       ip.length === 4 &&
       ip.every((part) => Number.isInteger(part) && part >= 0 && part <= 255) &&
-      (ip[0] === 10 || (ip[0] === 172 && ip[1] >= 16 && ip[1] <= 31) || (ip[0] === 192 && ip[1] === 168));
+      (ip[0] === 10 ||
+        (ip[0] === 172 && ip[1] >= 16 && ip[1] <= 31) ||
+        (ip[0] === 192 && ip[1] === 168));
     if (parsed.protocol !== 'https:' || parsed.port !== '4443' || !privateIp)
       return 'Le mode phone exige https://IP_PRIVÉE_DU_PC:4443 (pile locale servie par phone:serve).';
   } else if (mode === 'cloud') {

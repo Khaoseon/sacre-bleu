@@ -24,3 +24,4 @@
 - The Edge suite needs the functions served in another terminal: `npx supabase functions serve --no-verify-jwt`, then `npm run test:edge` (Open Food Facts lookup only).
 - `.env.cloud.local` holds the hosted project's public URL and key; only `npm run build:cloud` reads it. Do not open it otherwise.
 - Do not touch the ignored `.tmp/` and `.tools/` folders.
+- Phone recipe on the local stack (`docs/refonte/RECETTE.md`): `npm run phone:cert -- --host IP_PC`, `phone:build -- --host IP_PC`, `phone:accounts`, `phone:serve -- --host IP_PC --allow IP_PHONE`. Certificates, keys and recipe passwords stay in the ignored `.phone/`.

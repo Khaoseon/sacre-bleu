@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => {
         requestedDisplay,
       }),
     },
-    build: { outDir: mode === 'cloud' ? 'dist-cloud' : 'dist' },
+    build: { outDir: mode === 'cloud' ? 'dist-cloud' : mode === 'phone' ? 'dist-phone' : 'dist' },
     plugins: [
       react(),
       {

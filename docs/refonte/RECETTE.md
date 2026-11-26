@@ -1,0 +1,98 @@
+# Recette sur téléphone — phase 3b
+
+Une recette d'environ 15 minutes sur nos deux téléphones : l'iPhone (Safari en onglet, puis la PWA installée) et le Samsung (Chrome, puis la PWA). L'app est servie par le PC en réseau local et branchée sur la **pile Supabase locale** : aucune donnée réelle, aucun projet hébergé ([DECISIONS.md](DECISIONS.md), « Recette sur téléphone »). Pour chaque point, notez **OK**, **KO** (avec une phrase) ou joignez une capture ; en cas de doute, Réglages → Diagnostic → « Copier le rapport », et collez-le dans le chat.
+
+## 1. Préparer le PC (une fois, 10 minutes)
+
+Le PC et les deux téléphones sont sur le **même Wi-Fi**. Docker Desktop est lancé.
+
+1. Trouver l'IP Wi-Fi du PC : `ipconfig`, ligne « Adresse IPv4 » de la carte Wi-Fi (par exemple `192.168.31.8`). Sur chaque téléphone, noter aussi son IP : iPhone, Réglages → Wi-Fi → (i) à côté du réseau ; Samsung, Paramètres → Connexions → Wi-Fi → roue dentée du réseau. Dans la suite, `IP_PC`, `IP_IPHONE`, `IP_SAMSUNG`.
+2. Démarrer la pile locale et préparer la recette :
+
+```bash
+npm run db:start
+```
+
+```bash
+npm run phone:cert -- --host IP_PC
+```
+
+```bash
+npm run phone:build -- --host IP_PC
+```
+
+```bash
+npm run phone:accounts
+```
+
+`phone:cert` crée dans `.phone/` (ignoré par Git) une autorité de certification locale et le certificat du PC. `phone:accounts` crée deux comptes de recette sur la pile locale et affiche leurs mots de passe (aussi dans `.phone/comptes.txt`) : un compte par téléphone. La réserve de recette est vide : on scanne les vrais produits du placard, les inconnus partent dans « À compléter », c'est voulu.
+
+3. (Facultatif, pour que les codes inconnus reçoivent un nom d'Open Food Facts) dans un second terminal :
+
+```bash
+npx supabase functions serve --no-verify-jwt --env-file .phone/functions.env
+```
+
+Sans lui, les inconnus sont créés « Sans nom » : la recette reste valable.
+
+4. Lancer le serveur (il ne répond qu'aux deux téléphones) :
+
+```bash
+npm run phone:serve -- --host IP_PC --allow IP_IPHONE --allow IP_SAMSUNG
+```
+
+Si Windows demande d'autoriser Node.js, cocher **Réseaux privés** uniquement. Le terminal affiche deux adresses : `https://IP_PC:4443/` (l'app) et `http://IP_PC:4080/sacre-bleu-ca.crt` (le certificat à installer).
+
+## 2. Faire confiance au certificat (une fois par téléphone, 3 minutes)
+
+**iPhone**
+
+1. Dans **Safari**, ouvrir `http://IP_PC:4080/sacre-bleu-ca.crt` → « Autoriser » le téléchargement du profil.
+2. Réglages → **Profil téléchargé** (en haut) → Installer → code de l'iPhone → Installer.
+3. Réglages → Général → Informations → **Réglages des certificats** (tout en bas) → activer « Sacre bleu recette locale » → Continuer. Sans cette étape, Safari refuse la caméra.
+
+**Samsung**
+
+1. Dans **Chrome**, ouvrir `http://IP_PC:4080/sacre-bleu-ca.crt` (le fichier se télécharge).
+2. Paramètres → Sécurité et confidentialité → Autres paramètres de sécurité → **Installer depuis la mémoire** → Certificat CA → Installer quand même → choisir `sacre-bleu-ca.crt`.
+
+À la fin de la recette, ces certificats peuvent être retirés (iPhone : Réglages → Général → VPN et gestion de l'appareil ; Samsung : Identifiants utilisateur).
+
+## 3. Scénario (15 minutes, à faire sur chaque téléphone)
+
+Ouvrir `https://IP_PC:4443/`, se connecter avec le compte du téléphone. Préparer cinq produits différents du placard, deux paquets identiques et, si possible, un produit dont le code est abîmé.
+
+| #   | Geste                                                                                                            | Attendu                                                                                                                                              | iPhone onglet | iPhone PWA | Samsung Chrome | Samsung PWA |
+| --- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------- | -------------- | ----------- |
+| 1   | Ouvrir l'app                                                                                                     | Elle s'ouvre sur le scanner. Premier lancement : un bouton « Activer la caméra » ; ensuite la caméra démarre seule                                   |               |            |                |             |
+| 2   | Présenter 5 produits à la suite sans toucher l'écran                                                             | Un bip et un flash vert par produit ; le toast passe de « Envoi… » à « Ajouté à « À compléter » · stock 1 » (inconnus) ; le compteur dit « 5 scans » |               |            |                |             |
+| 3   | Laisser un produit devant la caméra 3 s                                                                          | Compté une seule fois                                                                                                                                |               |            |                |             |
+| 4   | Le retirer une seconde, le présenter de nouveau ; puis le second paquet identique                                | Le toast passe à **×2**, puis **×3** ; « Ajouté · stock N » seulement après « Envoi… »                                                               |               |            |                |             |
+| 5   | Toucher ×3 → choisir 6                                                                                           | Le stock affiché devient celui du serveur pour 6                                                                                                     |               |            |                |             |
+| 6   | « Annuler » dans le toast                                                                                        | « Annulation… » puis « Annulé · retiré de « À compléter » » (ou « Annulé · stock N »)                                                                |               |            |                |             |
+| 7   | Passer en **Retrait**, scanner un produit connu                                                                  | Tout le cadre est rouge, « Retrait » écrit dans l'image ; son différent ; « Retiré · stock N »                                                       |               |            |                |             |
+| 8   | En Retrait, scanner un produit jamais vu                                                                         | « Code inconnu · rien n'a été retiré » ; le bouton « À compléter » le met de côté (stock 0)                                                          |               |            |                |             |
+| 9   | Aller sur Stock, puis revenir sur Scanner                                                                        | Toujours en Retrait ; la caméra repart **sans appui**                                                                                                |               |            |                |             |
+| 10  | Écran verrouillé 10 s puis déverrouillé (ou passer à une autre app et revenir)                                   | La caméra repart sans appui                                                                                                                          |               |            |                |             |
+| 11  | Lampe (si le bouton apparaît), « Saisir un code » pour le code abîmé                                             | La lampe s'allume ; le clavier ne s'ouvre qu'avec « Saisir un code »                                                                                 |               |            |                |             |
+| 12  | Couper le Wi-Fi du téléphone, scanner                                                                            | Pastille « Hors ligne · consultation » ; le toast dit « Non compté : réserve hors ligne » ; rétablir le Wi-Fi : la pastille disparaît                |               |            |                |             |
+| 13  | Stock → la carte « À compléter » → un produit : choisir une icône de catégorie, un seuil, un nom ; « C'est bon » | Aucun clavier à l'ouverture de la fiche ; le produit quitte la boîte                                                                                 |               |            |                |             |
+| 14  | Un autre produit à compléter → « C'est un produit que j'ai déjà » → un produit existant                          | Le code et le stock passent sur le produit choisi                                                                                                    |               |            |                |             |
+| 15  | Pendant que l'autre téléphone scanne le même produit                                                             | Les deux stocks convergent en quelques secondes ; aucun mouvement compté deux fois                                                                   |               |            |                |             |
+| 16  | Réglages → Couleurs → Bleu ; basculer le téléphone en mode sombre                                                | Palette bleue ; l'app suit le mode sombre ; tout reste lisible                                                                                       |               |            |                |             |
+| 17  | Réglages → Diagnostic → « Tester le son et la vibration »                                                        | Son ; vibration sur le Samsung. **iPhone : sentez-vous un léger retour haptique ?** (expérimental, noter oui/non)                                    |               |            |                |             |
+| 18  | Réglages → Diagnostic → « Copier le rapport »                                                                    | Le rapport se colle dans une note ; le joindre au compte rendu                                                                                       |               |            |                |             |
+
+**Installer la PWA**, puis refaire les points 1, 2, 4, 7, 9, 10 et 17 dans l'app installée :
+
+- iPhone : dans Safari, bouton Partager → « Sur l'écran d'accueil ». L'iPhone peut redemander l'autorisation de la caméra à chaque lancement de la PWA : noter si c'est le cas (point 1).
+- Samsung : Chrome → menu ⋮ → « Installer l'application ». Appui long sur l'icône : « Liste de courses » et « Scanner en retrait » doivent apparaître.
+
+## 4. Ce que la recette ne peut pas dire, et ce que je regarde dans vos réponses
+
+- Les suites automatiques simulent la caméra (Chromium, et WebKit sans flux vidéo réel) : elles ne prouvent ni la mise au point, ni l'objectif choisi, ni la vitesse de lecture, ni iOS. C'est précisément l'objet de cette recette.
+- Le rapport du Diagnostic donne le mode (onglet ou PWA), l'autorisation caméra, la résolution et les capacités obtenues (mise au point continue, lampe, zoom), le temps moyen de décodage et les 50 derniers événements : il me suffit pour diagnostiquer un KO sans Mac.
+
+## 5. Après la recette
+
+`Ctrl+C` dans les terminaux, puis `npm run db:stop`. Les comptes et la réserve de recette restent dans la pile locale (rien sur un projet hébergé) ; `npm run db:reset` les efface.

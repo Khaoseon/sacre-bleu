@@ -66,5 +66,7 @@ it('phone mode: the local stack behind phone:serve on a private address, never a
     'https://192.168.31.8:4443/rest/v1',
   ])
     expect(backendEnvironmentError('phone', env(url))).toBeTruthy();
-  expect(backendEnvironmentError('phone', env('https://192.168.31.8:4443', 'sb_secret_x'))).toBeTruthy();
+  expect(
+    backendEnvironmentError('phone', env('https://192.168.31.8:4443', 'sb_secret_x')),
+  ).toBeTruthy();
 });
