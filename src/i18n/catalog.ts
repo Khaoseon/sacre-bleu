@@ -1,5 +1,12 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'Ce produit est déjà complet. Actualisez la réserve.': {
+    fr: 'Ce produit est déjà complet. Actualisez la réserve.',
+    en: 'This product is already complete. Refresh the pantry.',
+  },
+  'Produit mis de côté.': { fr: 'Produit mis de côté.', en: 'Product set aside.' },
+  'Produit complété.': { fr: 'Produit complété.', en: 'Product completed.' },
+  'Produits réunis.': { fr: 'Produits réunis.', en: 'Products merged.' },
   'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.': {
     fr: 'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.',
     en: 'This request is too old to be checked. Refresh the pantry before trying again.',

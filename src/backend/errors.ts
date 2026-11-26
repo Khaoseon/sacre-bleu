@@ -21,6 +21,8 @@ const reasons: Record<string, string> = {
     'Cette demande a déjà été traitée avec d’autres paramètres. Vérifiez le stock avant de recommencer.',
   request_expired:
     'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.',
+  name_required: 'Donnez un nom au produit.',
+  product_complete: 'Ce produit est déjà complet. Actualisez la réserve.',
   scan_stale:
     'La réserve a changé. Ce scan ne peut plus être ajusté ou annulé ; scannez à nouveau.',
 };

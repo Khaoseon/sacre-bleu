@@ -56,8 +56,25 @@ export interface PendingIntent {
   localScan?: boolean;
   /** Grouped stock taps (one stock_batch step): absorbs new taps until sent, silent once done. */
   batch?: boolean;
+  /** Its screen shows its own outcome (scanner session): no global notice or error. */
+  quiet?: boolean;
 }
-type IntentMeta = Pick<PendingIntent, 'productId' | 'scanMode' | 'localScan' | 'batch'>;
+type IntentMeta = Pick<PendingIntent, 'productId' | 'scanMode' | 'localScan' | 'batch' | 'quiet'>;
+/**
+ * How an intention ended. Final: a receipt, a refusal (nothing written), or a local failure
+ * before anything was sent. An intention left without an answer is not final: it stays
+ * journaled and is replayed with the same key until one of these happens.
+ */
+export type IntentOutcome =
+  | { status: 'done'; receipt?: MutationReceipt }
+  | { status: 'refused'; reason?: string; code?: string; message: string }
+  | { status: 'failed'; message: string };
+type Signal = IntentOutcome | { status: 'uncertain'; message: string };
+/** An accepted intention: its id (queue, view.uncertain) and its final outcome. */
+export interface Submitted {
+  id: string;
+  settled: Promise<IntentOutcome>;
+}
 export interface SharedScan {
   id: string;
   version: number;
@@ -213,7 +230,10 @@ export class SharedPantryStore {
   private inFlight: string | null = null;
   /** Tap times of the unsent batch (memory only: a reloaded batch is sent at once). */
   private taps = new Map<string, { first: number; last: number }>();
-  private waiters = new Map<string, ((confirmed: boolean) => void)[]>();
+  /** First signal of an intention (mutate, flush, resume): uncertain counts. */
+  private waiters = new Map<string, ((signal: Signal) => void)[]>();
+  /** Final outcome only (submit): survives an answer lost then replayed. */
+  private finals = new Map<string, ((outcome: IntentOutcome) => void)[]>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pumping = false;
   /** A fresh read succeeded in this session: a cached copy alone never allows writes. */
@@ -327,6 +347,17 @@ export class SharedPantryStore {
           case 'adjust_scan':
           case 'undo_scan':
             scanPending = true;
+            break;
+          case 'create_incomplete':
+            rows[command.payload.id ?? intent.id] = true;
+            if (command.payload.quantity) scanPending = true;
+            break;
+          case 'complete_product':
+            rows[command.payload.product_id] = true;
+            break;
+          case 'merge_product':
+            rows[command.payload.product_id] = true;
+            rows[command.payload.into_id] = true;
             break;
           case 'update_shopping':
           case 'delete_shopping':
@@ -510,7 +541,8 @@ export class SharedPantryStore {
     if (this.timer) clearTimeout(this.timer);
     this.disposed = true;
     this.listeners.clear();
-    for (const id of [...this.waiters.keys()]) this.resolve(id, false);
+    for (const id of new Set([...this.waiters.keys(), ...this.finals.keys()]))
+      this.resolve(id, { status: 'failed', message: '' });
     this.view = {
       ...this.view,
       snapshot: null,
@@ -558,13 +590,25 @@ export class SharedPantryStore {
   }
   private wait(id: string) {
     return new Promise<boolean>((resolve) =>
-      this.waiters.set(id, [...(this.waiters.get(id) ?? []), resolve]),
+      this.waiters.set(id, [
+        ...(this.waiters.get(id) ?? []),
+        (signal) => resolve(signal.status === 'done'),
+      ]),
     );
   }
-  private resolve(id: string, confirmed: boolean) {
+  private final(id: string) {
+    return new Promise<IntentOutcome>((resolve) =>
+      this.finals.set(id, [...(this.finals.get(id) ?? []), resolve]),
+    );
+  }
+  private resolve(id: string, signal: Signal) {
     const waiting = this.waiters.get(id);
     this.waiters.delete(id);
-    waiting?.forEach((resolve) => resolve(confirmed));
+    waiting?.forEach((resolve) => resolve(signal));
+    if (signal.status === 'uncertain') return;
+    const finals = this.finals.get(id);
+    this.finals.delete(id);
+    finals?.forEach((resolve) => resolve(signal));
   }
   private kick() {
     if (!this.pumping) void this.pump();
@@ -665,14 +709,12 @@ export class SharedPantryStore {
       if (this.disposed) return 'uncertain';
       if (error instanceof JournalError) {
         this.drop(intent);
-        this.publish({
-          ...this.derive(),
-          error:
-            intent.index > 0
-              ? 'Demande enregistrée en partie : la suite n’a pas été envoyée faute de place sur cet appareil. Vérifiez la fiche.'
-              : JOURNAL_FULL,
-        });
-        this.resolve(intent.id, false);
+        const message =
+          intent.index > 0
+            ? 'Demande enregistrée en partie : la suite n’a pas été envoyée faute de place sur cet appareil. Vérifiez la fiche.'
+            : JOURNAL_FULL;
+        this.publish({ ...this.derive(), error: message });
+        this.resolve(intent.id, { status: 'failed', message });
         return 'refused';
       }
       const failure = backendError(error, true);
@@ -681,8 +723,11 @@ export class SharedPantryStore {
         return 'refused';
       }
       this.uncertain.add(intent.id);
-      this.publish({ ...this.derive(), error: failure.message });
-      this.resolve(intent.id, false);
+      this.publish({
+        ...this.derive(),
+        error: intent.quiet ? this.restingError() : failure.message,
+      });
+      this.resolve(intent.id, { status: 'uncertain', message: failure.message });
       return 'uncertain';
     }
     this.inFlight = null;
@@ -731,14 +776,15 @@ export class SharedPantryStore {
   ) {
     const wasUncertain = this.uncertain.has(intent.id);
     this.drop(intent);
-    if (intent.batch) {
+    if (intent.batch || intent.quiet) {
       // Grouped taps are silent: the row shows the confirmed value without its pending delta.
+      // A quiet intention's screen reads its receipt from the outcome.
       this.publish({
         ...confirmed,
         ...this.derive(),
         ...(wasUncertain ? { error: this.restingError() } : {}),
       });
-      this.resolve(intent.id, true);
+      this.resolve(intent.id, { status: 'done', receipt });
       return;
     }
     let scan: SharedScan | null = null;
@@ -783,7 +829,7 @@ export class SharedPantryStore {
       completed: this.view.completed + 1,
       completionLabel: intent.label,
     });
-    this.resolve(intent.id, true);
+    this.resolve(intent.id, { status: 'done', receipt });
   }
   /** A refusal is final: nothing was written. The intention leaves and the state is reread. */
   private async refuse(intent: PendingIntent, failure: BackendError) {
@@ -802,7 +848,12 @@ export class SharedPantryStore {
         this.drop(intent);
         this.queue = [...singles, ...this.queue];
         this.publish(this.derive());
-        this.resolve(intent.id, false);
+        this.resolve(intent.id, {
+          status: 'refused',
+          reason: failure.reason,
+          code: failure.code,
+          message: failure.message,
+        });
         return;
       } catch {
         for (const single of singles) this.drop(single);
@@ -826,7 +877,7 @@ export class SharedPantryStore {
     this.publish({
       ...this.derive(),
       refused,
-      error: message,
+      error: intent.quiet ? this.restingError() : message,
       ...(intent.batch
         ? {}
         : {
@@ -837,8 +888,13 @@ export class SharedPantryStore {
     });
     // The caller learns the refusal once the confirmed state has been read again.
     await this.refresh();
-    this.publish({ error: message });
-    this.resolve(intent.id, false);
+    if (!intent.quiet) this.publish({ error: message });
+    this.resolve(intent.id, {
+      status: 'refused',
+      reason: failure.reason,
+      code: failure.code,
+      message,
+    });
   }
   /**
    * One tap on ±: joins the batch not sent yet (one delta per product), or starts the next one.
@@ -888,7 +944,7 @@ export class SharedPantryStore {
     }
     if (!deltas.length) {
       this.drop(intent);
-      this.resolve(intent.id, true); // Nothing left to send: settled.
+      this.resolve(intent.id, { status: 'done' }); // Nothing left to send: settled.
     } else if (open) this.queue = [...this.queue.slice(0, -1), intent];
     else this.queue = [...this.queue, intent];
     const now = Date.now();
@@ -929,6 +985,87 @@ export class SharedPantryStore {
     this.publish({ ...this.derive(), error: this.restingError(), notice: '' });
     this.kick();
     return settled;
+  }
+  /**
+   * Same gate and journal as mutate, for a screen that shows its own outcome (quiet): null
+   * when refused before anything is queued (view.error says why, unless quiet), otherwise
+   * the intention id and its final outcome, which waits through lost answers and replays.
+   */
+  submit(commands: ReserveCommand[], label: string, meta: Omit<IntentMeta, 'batch'> = {}) {
+    if (!this.writable || this.view.uncertain || !commands.length) {
+      if (!meta.quiet && commands.length)
+        this.publish({
+          error: this.view.uncertain
+            ? 'Reprenez la demande en attente avant une nouvelle action.'
+            : 'Actualisez la réserve avant de la modifier.',
+        });
+      return null;
+    }
+    const intent = this.create(commands, label, meta);
+    try {
+      this.save(intent);
+    } catch {
+      this.publish({ error: JOURNAL_FULL });
+      return null;
+    }
+    this.queue = [...this.queue, intent];
+    const settled = this.final(intent.id);
+    this.publish({ ...this.derive(), ...(meta.quiet ? {} : { error: this.restingError() }) });
+    this.kick();
+    return { id: intent.id, settled } satisfies Submitted;
+  }
+  /** Scanner session: one or more presentations of a product, as one scan. */
+  submitScan(productId: string, mode: 1 | -1, quantity = 1) {
+    return this.submit(
+      [{ action: 'scan', payload: { product_id: productId, delta: mode * quantity } }],
+      mode === 1 ? 'Un exemplaire ajouté.' : 'Un exemplaire retiré.',
+      { productId, scanMode: mode, quiet: true },
+    );
+  }
+  /** Scanner session: the wanted total of a scan of this device (absolute correction). */
+  submitScanTotal(scan: { id: string; version: number }, quantity: number, productId: string) {
+    return this.submit(
+      [
+        {
+          action: 'adjust_scan',
+          payload: { scan_id: scan.id, expected_version: scan.version, quantity },
+        },
+      ],
+      'Quantité du scan mise à jour.',
+      { productId, quiet: true },
+    );
+  }
+  /** Scanner session: undoes a scan (and the product it created, if still incomplete). */
+  submitUndo(scan: { id: string; version: number }, productId: string) {
+    return this.submit(
+      [{ action: 'undo_scan', payload: { scan_id: scan.id, expected_version: scan.version } }],
+      'Dernier scan annulé.',
+      { productId, quiet: true },
+    );
+  }
+  /** An unknown code enters « À compléter »; quantity above 0 is a scan of N. */
+  submitIncomplete(
+    payload: Extract<ReserveCommand, { action: 'create_incomplete' }>['payload'] & { id: string },
+  ) {
+    return this.submit([{ action: 'create_incomplete', payload }], 'Produit mis de côté.', {
+      productId: payload.id,
+      quiet: true,
+    });
+  }
+  completeProduct(
+    payload: Extract<ReserveCommand, { action: 'complete_product' }>['payload'],
+  ): Promise<boolean> {
+    return this.mutate([{ action: 'complete_product', payload }], 'Produit complété.', {
+      productId: payload.product_id,
+    });
+  }
+  /** « C'est un produit que j'ai déjà » : the incomplete product joins an existing one. */
+  mergeProduct(productId: string, intoId: string): Promise<boolean> {
+    return this.mutate(
+      [{ action: 'merge_product', payload: { product_id: productId, into_id: intoId } }],
+      'Produits réunis.',
+      { productId: intoId },
+    );
   }
   /**
    * Sends grouped taps without waiting for the window and resolves once the queue is empty:

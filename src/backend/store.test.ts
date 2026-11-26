@@ -923,3 +923,79 @@ describe('one journal shared by two tabs of the same account', () => {
     expect(new Set(keys).size).toBe(2);
   });
 });
+describe('submit: final outcomes for screens that show their own result', () => {
+  it('resolves with the receipt, quietly: no global notice', async () => {
+    const f = setup();
+    await f.store.refresh();
+    f.execute.mockResolvedValueOnce({ ...moved(2, product('p', 1)), scan_id: 's', processed: 1 });
+    const submitted = f.store.submitScan('p', 1)!;
+    expect(submitted.id).toBeTruthy();
+    const outcome = await submitted.settled;
+    expect(outcome).toMatchObject({ status: 'done', receipt: { scan_id: 's', processed: 1 } });
+    expect(f.store.getSnapshot().notice).toBe('');
+    expect(f.store.getSnapshot().snapshot?.reserve.revision).toBe(2);
+  });
+  it('waits through a lost answer: the replay with the same key gives the final outcome', async () => {
+    const f = setup(20);
+    await f.store.refresh();
+    f.execute.mockImplementationOnce(() => new Promise(() => {}));
+    const submitted = f.store.submitScan('p', 1)!;
+    let outcome: unknown = null;
+    void submitted.settled.then((value) => (outcome = value));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(f.store.getSnapshot().uncertain?.id).toBe(submitted.id);
+    expect(outcome).toBeNull();
+    // Nothing new is accepted while the first scan is to check.
+    expect(f.store.submitScan('p', 1)).toBeNull();
+    f.execute.mockResolvedValueOnce({ ...moved(2, product('p', 1)), scan_id: submitted.id });
+    await f.store.resume();
+    await settle();
+    expect(outcome).toMatchObject({ status: 'done', receipt: { scan_id: submitted.id } });
+    const keys = f.execute.mock.calls.map((call) => call[0]);
+    expect(keys).toEqual([submitted.id, submitted.id]);
+  });
+  it('a refusal is final and reported with its code, without a global error', async () => {
+    const f = setup();
+    await f.store.refresh();
+    f.execute.mockRejectedValueOnce(refusal('stock_insufficient'));
+    const outcome = await f.store.submitScan('p', -1)!.settled;
+    expect(outcome).toMatchObject({ status: 'refused', reason: 'stock_insufficient' });
+    expect(f.store.getSnapshot().error).toBe('');
+    expect(f.store.getSnapshot().queue).toEqual([]);
+  });
+  it('is refused before anything is queued when the reserve cannot be written', async () => {
+    const f = setup();
+    expect(f.store.submitScan('p', 1)).toBeNull();
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+  it('the creation of an unknown code is a pending scan until its receipt', async () => {
+    const f = setup();
+    await f.store.refresh();
+    let answer!: (receipt: MutationReceipt) => void;
+    f.execute.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const submitted = f.store.submitIncomplete({ id: 'n', barcode: '3760123450010', quantity: 1 })!;
+    await settle();
+    expect(f.store.getSnapshot().scanPending).toBe(true);
+    expect(f.store.getSnapshot().rows.n).toBe(true);
+    expect(f.store.getSnapshot().snapshot?.products).toEqual([]);
+    answer({ ...moved(2, { ...product('n', 1), incomplete_since: 'x' }), product_id: 'n' });
+    expect(await submitted.settled).toMatchObject({ status: 'done' });
+    expect(f.store.getSnapshot().snapshot?.products[0]).toMatchObject({ id: 'n', quantity: 1 });
+  });
+});
+describe('products to complete in the domain model', () => {
+  it('maps a nameless incomplete product and keeps it exportable and cacheable', async () => {
+    const { snapshotState } = await import('./store');
+    const { backupSnapshot } = await import('../storage');
+    const row = {
+      ...product('00000000-0000-4000-8000-000000000001', 0),
+      name: null,
+      barcode: '3270190008217',
+      incomplete_since: 'x',
+      updated_at: '2026-11-26T12:00:00.000Z',
+    };
+    const state = snapshotState(snapshot(1, [row]), 'name');
+    expect(state.products[0]).toMatchObject({ name: '', incompleteSince: 'x' });
+    expect(backupSnapshot(snapshot(1, [row])).products[0].name).toBe('3270190008217');
+  });
+});
