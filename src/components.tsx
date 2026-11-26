@@ -2,6 +2,7 @@ import type { DisplayMessage } from './i18n';
 import { ProductMedia } from './ui/ProductMedia';
 import { usePrivatePhoto } from './ui/PrivatePhotos';
 import { preparePhoto } from './photos';
+import type { StockPending } from './backend/store';
 import { animateMotion, dismissModal } from './ui/motion';
 import { t, message, label, locale, number, packages, categoryLabel } from './i18n';
 
@@ -152,19 +153,35 @@ export function Quantity({
   max = MAX_QUANTITY,
   disabled = false,
   locked = false,
+  pending,
+  refused = false,
   increaseLabel,
   decreaseLabel,
 }: {
   name: string;
+  /** Confirmed quantity only. */
   value: number;
   onChange: (delta: 1 | -1) => void;
   zeroAllowed?: boolean;
   max?: number;
   disabled?: boolean;
   locked?: boolean;
+  /** Unconfirmed movement, shown beside the confirmed value, never added to it. */
+  pending?: StockPending;
+  /** The last movement was refused: the confirmed value stands. */
+  refused?: boolean;
   increaseLabel?: string;
   decreaseLabel?: string;
 }) {
+  const delta = pending?.delta ?? 0;
+  const signed = (delta > 0 ? '+' : '−') + number(Math.abs(delta));
+  const state = delta
+    ? pending?.uncertain
+      ? t('{0} à vérifier', { 0: signed })
+      : t('{0} en attente', { 0: signed })
+    : refused
+      ? t('Refusé')
+      : '';
   const numberRef = useRef<HTMLSpanElement>(null);
   const previous = useRef(value);
   useLayoutEffect(() => {
@@ -182,25 +199,39 @@ export function Quantity({
     return () => animation?.cancel();
   }, [value, disabled]);
   return (
-    <div className="quantity" aria-busy={locked || undefined}>
+    <div
+      className="quantity"
+      aria-busy={locked || delta !== 0 || undefined}
+      data-pending={delta ? (pending?.uncertain ? 'uncertain' : 'waiting') : undefined}
+      data-refused={(!delta && refused) || undefined}
+    >
       <button
         className="quantity-button"
         aria-label={decreaseLabel ?? t('Retirer un {0}', { 0: name })}
-        disabled={disabled || locked || value <= (zeroAllowed ? 0 : 1)}
+        disabled={disabled || locked || value + delta <= (zeroAllowed ? 0 : 1)}
         onClick={() => onChange(-1)}
       >
         <Minus size={17} />
       </button>
       <span
         className="quantity-value"
-        aria-label={disabled ? t('Quantité indisponible') : packages(value)}
+        aria-label={
+          disabled
+            ? t('Quantité indisponible')
+            : [packages(value), state].filter(Boolean).join(', ')
+        }
       >
         <span ref={numberRef}>{disabled ? '—' : number(value)}</span>
+        {!disabled && state && (
+          <small className="quantity-state" aria-hidden="true">
+            {delta ? signed : state}
+          </small>
+        )}
       </span>
       <button
         className="quantity-button"
         aria-label={increaseLabel ?? t('Ajouter un {0}', { 0: name })}
-        disabled={disabled || locked || value >= max}
+        disabled={disabled || locked || value + delta >= max}
         onClick={() => onChange(1)}
       >
         <Plus size={17} />

@@ -628,11 +628,35 @@ h1 > span {
   padding: 0;
 }
 .quantity > span {
+  position: relative;
   min-width: 33px;
   text-align: center;
   font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+/* Unconfirmed delta or refusal, beside the confirmed value (never summed into it). */
+.quantity-state {
+  position: absolute;
+  bottom: calc(100% + 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--selected-surface);
+  color: var(--accent-text);
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.quantity[data-pending='uncertain'] .quantity-state {
+  background: var(--surface-soft);
+  color: var(--warning-text);
+}
+.quantity[data-refused] .quantity-state {
+  background: var(--danger-surface);
+  color: var(--danger-text);
 }
 .quantity-button:last-child {
   background: var(--accent-soft);

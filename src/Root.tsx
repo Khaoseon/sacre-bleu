@@ -443,7 +443,7 @@ function PantryScreen({
   const view = usePantry(store);
   useUpdateBlocker(() => {
     const current = store.getSnapshot();
-    return current.busy || current.pending
+    return current.queue.length
       ? 'Terminez ou vérifiez la demande en attente avant d’actualiser.'
       : null;
   });
@@ -511,7 +511,7 @@ function SharedScope({
       backend!,
       session.user.id,
       reserveId,
-      sessionStorage,
+      localStorage,
       () => navigator.onLine,
       12000,
       privateCache,
@@ -565,6 +565,7 @@ export default function Root() {
       if (identity.current !== (next?.user.id ?? null)) {
         if (identity.current) {
           try {
+            clearPrivateIntents(localStorage);
             clearPrivateIntents(sessionStorage);
             privateCache.clear();
           } catch {
@@ -639,6 +640,7 @@ export default function Root() {
     setReserveId(null);
     setIncoming({});
     try {
+      clearPrivateIntents(localStorage);
       clearPrivateIntents(sessionStorage);
     } catch {
       setPrivacyError(

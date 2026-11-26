@@ -49,7 +49,8 @@ describe('shared saving feedback without moving the page content', () => {
     const during = f.render();
     expect(during).toContain('<span role="status">Enregistrement…</span>');
     expect(during).not.toContain('sync-message');
-    expect(f.store.writable).toBe(false);
+    // No global lock: the app stays usable while one intention is on the network.
+    expect(f.store.writable).toBe(true);
     expect(f.store.getSnapshot().completed).toBe(0);
     receipt({ revision: 2 });
     await vi.waitFor(() => expect(snapshot).toBeTypeOf('function'));
@@ -77,7 +78,9 @@ describe('shared saving feedback without moving the page content', () => {
       'Réponse interrompue. Reprenez la demande pour vérifier son résultat sans la doubler.',
     );
     expect(html).toContain('Reprendre la demande');
-    expect(f.store.writable).toBe(false);
+    // Another action waits for the answer, so a retry by hand cannot double the first one.
+    expect(await f.store.addShopping('Sel', 1)).toBe(false);
+    expect(f.execute).toHaveBeenCalledOnce();
     expect(f.store.getSnapshot().completed).toBe(0);
   });
   it('keeps offline and cache errors visible without a permanent successful sync date', async () => {

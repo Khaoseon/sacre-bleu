@@ -1,5 +1,6 @@
 import type { MutationReceipt, ReserveBackend, ReserveCommand, ReserveSnapshot } from './contracts';
 import { backendError, BackendError } from './errors';
+import { applyReceipt, patchable } from './receipts';
 import {
   autoLineProduct,
   MAX_QUANTITY,
@@ -14,16 +15,49 @@ import {
 import type { PrivateReserveCache } from '../storage';
 import { stagePhoto, clearPhotoDrafts } from '../photos';
 
-export const PENDING_PREFIX = 'app-reserve.pending.v1:';
+/** One localStorage key per intention: <prefix><account>:<reserve>:<intention id>. */
+export const PENDING_PREFIX = 'app-reserve.pending.v2:';
+/** Phase 1 journal (sessionStorage): no longer written, still cleared at sign-out. */
+export const LEGACY_PENDING_PREFIX = 'app-reserve.pending.v1:';
+/** Well below the 30-day receipt retention: an older intention is given up, never replayed. */
+export const INTENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** Taps on ± are grouped into one stock_batch, sent this long after the last tap… */
+export const BATCH_QUIET_MS = 400;
+/** …and at most this long after the first one. */
+export const BATCH_MAX_MS = 1200;
+/** Revision polling while the page is visible (usePantry). */
+export const POLL_INTERVAL_MS = 4000;
+/** A lost poll is not an outage while the server answered this recently. */
+const CONTACT_GRACE_MS = 15000;
+
+const UNCERTAIN_RESTING = 'Une demande reste à vérifier. Elle est reprise automatiquement.';
+const JOURNAL_UNREADABLE =
+  'La demande en attente est illisible. Déconnectez-vous puis reconnectez-vous pour consulter le stock confirmé.';
+const JOURNAL_STUCK =
+  'Le journal des demandes n’a pas pu être mis à jour. Déconnectez-vous puis reconnectez-vous avant toute modification.';
+const JOURNAL_FULL =
+  'Impossible de conserver la clé de reprise sur cet appareil. Aucune demande envoyée.';
+
+/**
+ * A user intention, journaled before anything is sent. Each step has its idempotency key.
+ * Once the current step has been handed to the network (sent), its parameters never change:
+ * it is replayed with the same key until a receipt or a refusal settles it.
+ */
 export interface PendingIntent {
-  version: 1;
+  version: 2;
+  id: string;
+  createdAt: number;
   steps: { id: string; command: ReserveCommand }[];
   index: number;
+  sent: boolean;
   label: string;
   productId?: string;
   scanMode?: 1 | -1;
   localScan?: boolean;
+  /** Grouped stock taps (one stock_batch step): absorbs new taps until sent, silent once done. */
+  batch?: boolean;
 }
+type IntentMeta = Pick<PendingIntent, 'productId' | 'scanMode' | 'localScan' | 'batch'>;
 export interface SharedScan {
   id: string;
   version: number;
@@ -32,11 +66,16 @@ export interface SharedScan {
   limit: number;
   revision: number;
 }
+/** Unconfirmed stock movement of one product: never part of the confirmed quantity. */
+export interface StockPending {
+  delta: number;
+  /** Part of it was sent without an answer yet: it may already be on the server. */
+  uncertain: boolean;
+}
 export interface SharedView {
+  /** Confirmed state only: a snapshot read, or a receipt applied to the previous one. */
   snapshot: ReserveSnapshot | null;
   status: 'loading' | 'ready' | 'stale' | 'offline' | 'error';
-  busy: boolean;
-  pending: PendingIntent | null;
   error: string;
   notice: string;
   syncedAt: number | null;
@@ -46,8 +85,52 @@ export interface SharedView {
   lastProductId: string | null;
   completed: number;
   completionLabel: string;
+  /** Journaled intentions not yet settled, in sending order. */
+  queue: PendingIntent[];
+  /** An intention is on the network. */
+  writing: boolean;
+  /** First intention sent without an answer: replayed with the same key, never shown as done. */
+  uncertain: PendingIntent | null;
+  /** Per product: unconfirmed deltas (taps waiting, in flight or to check). */
+  stock: Record<string, StockPending>;
+  /** Per product: the last refusal, until its next tap. */
+  refused: Record<string, string>;
+  /** Rows with an unconfirmed intention: shopping ids, auto:<product>, product ids. */
+  rows: Record<string, true>;
+  /** A scan, scan correction or undo is unconfirmed: the correction controls wait for it. */
+  scanPending: boolean;
 }
-type Journal = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/** A Storage (localStorage in the app); without key/length nothing is reloaded. */
+type Journal = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> &
+  Partial<Pick<Storage, 'key' | 'length'>>;
+class JournalError extends Error {}
+/** Refusals that can come from one product of a batch: the others are retried alone. */
+const productRefusals = ['stock_insufficient', 'stock_limit', 'product_not_found'];
+
+function readIntent(raw: string, id: string): PendingIntent {
+  const saved = JSON.parse(raw) as PendingIntent;
+  if (
+    saved?.version !== 2 ||
+    saved.id !== id ||
+    !Number.isSafeInteger(saved.createdAt) ||
+    !Array.isArray(saved.steps) ||
+    !saved.steps.length ||
+    !Number.isInteger(saved.index) ||
+    saved.index < 0 ||
+    saved.index >= saved.steps.length ||
+    typeof saved.sent !== 'boolean' ||
+    typeof saved.label !== 'string' ||
+    saved.steps.some(
+      (s) =>
+        typeof s?.id !== 'string' ||
+        typeof s.command?.action !== 'string' ||
+        typeof s.command.payload !== 'object' ||
+        s.command.payload === null,
+    )
+  )
+    throw new Error('Unreadable intention');
+  return saved;
+}
 export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
   const categories: Category[] = (snapshot.categories ?? []).map((c) => ({
     id: c.id,
@@ -105,15 +188,38 @@ export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
 }
 export function clearPrivateIntents(storage: Storage) {
   for (const key of Object.keys(storage))
-    if (key.startsWith(PENDING_PREFIX)) storage.removeItem(key);
+    if (key.startsWith(PENDING_PREFIX) || key.startsWith(LEGACY_PENDING_PREFIX))
+      storage.removeItem(key);
 }
+/**
+ * Shared reserve state for one account and one reserve. The confirmed snapshot only changes
+ * through a snapshot read or a receipt applied to the snapshot it follows; everything not yet
+ * confirmed lives in a journaled queue sent one intention at a time, without locking the app.
+ */
 export class SharedPantryStore {
   private view: SharedView;
   private listeners = new Set<() => void>();
   private disposed = false;
   private journalBroken = false;
+  private brokenMessage = JOURNAL_UNREADABLE;
   private reading: Promise<void> | null = null;
-  private readonly key: string;
+  private polling: Promise<void> | null = null;
+  private readonly prefix: string;
+  private queue: PendingIntent[] = [];
+  /** Intentions sent at least once for their current step without an answer. */
+  private uncertain = new Set<string>();
+  private inFlight: string | null = null;
+  /** Tap times of the unsent batch (memory only: a reloaded batch is sent at once). */
+  private taps = new Map<string, { first: number; last: number }>();
+  private waiters = new Map<string, ((confirmed: boolean) => void)[]>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private pumping = false;
+  /** A fresh read succeeded in this session: a cached copy alone never allows writes. */
+  private readOnce = false;
+  /** The displayed error comes from a failed read and goes with the next good one. */
+  private readFailed = false;
+  private lastContact = 0;
+  private lastCreated = 0;
   constructor(
     readonly backend: ReserveBackend,
     readonly userId: string,
@@ -123,46 +229,56 @@ export class SharedPantryStore {
     private requestTimeoutMs = 12000,
     private cache?: PrivateReserveCache,
   ) {
-    this.key = `${PENDING_PREFIX}${userId}:${reserveId}`;
-    let pending: PendingIntent | null = null;
+    this.prefix = `${PENDING_PREFIX}${userId}:${reserveId}:`;
     let error = '';
     try {
-      const raw = journal.getItem(this.key);
-      if (raw) {
-        const saved = JSON.parse(raw) as PendingIntent;
-        if (
-          saved.version !== 1 ||
-          !Array.isArray(saved.steps) ||
-          !saved.steps.length ||
-          !Number.isInteger(saved.index) ||
-          saved.index < 0 ||
-          saved.index >= saved.steps.length ||
-          saved.steps.some((s) => typeof s.id !== 'string' || !s.command?.action)
-        )
-          throw new Error();
-        pending = saved;
-        error = 'Une demande reste à vérifier. Reprenez-la avant toute nouvelle modification.';
+      const keys: string[] = [];
+      for (let index = 0; index < (journal.length ?? 0); index++) {
+        const key = journal.key?.(index);
+        if (key?.startsWith(this.prefix)) keys.push(key);
       }
+      const now = Date.now();
+      let abandoned = 0;
+      for (const key of keys) {
+        const raw = journal.getItem(key);
+        if (raw === null) continue;
+        const intent = readIntent(raw, key.slice(this.prefix.length));
+        if (now - intent.createdAt > INTENT_MAX_AGE_MS || intent.createdAt > now + 86_400_000) {
+          journal.removeItem(key);
+          abandoned++;
+          continue;
+        }
+        this.queue.push(intent);
+        if (intent.sent) this.uncertain.add(intent.id);
+      }
+      this.queue.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+      this.lastCreated = Math.max(0, ...this.queue.map((i) => i.createdAt));
+      if (abandoned)
+        error =
+          'Une demande de plus de 7 jours n’a pas pu être vérifiée : elle est abandonnée. Vérifiez le stock.';
+      else if (this.uncertain.size) error = UNCERTAIN_RESTING;
     } catch {
       this.journalBroken = true;
-      error =
-        'La demande en attente est illisible. Déconnectez-vous puis reconnectez-vous pour consulter le stock confirmé.';
+      this.queue = [];
+      this.uncertain.clear();
+      error = JOURNAL_UNREADABLE;
     }
     const cached = cache?.read(userId, reserveId);
+    const head = this.queue[0];
     this.view = {
       snapshot: cached?.snapshot ?? null,
       status: cached ? (this.connected() ? 'stale' : 'offline') : 'loading',
-      busy: false,
-      pending,
       error,
       notice: '',
       syncedAt: cached?.syncedAt ?? null,
       cacheError: '',
       scan: null,
       scanInvalidation: '',
-      lastProductId: pending?.localScan || pending?.scanMode ? (pending.productId ?? null) : null,
+      lastProductId: head?.localScan || head?.scanMode ? (head.productId ?? null) : null,
       completed: 0,
       completionLabel: '',
+      refused: {},
+      ...this.derive(),
     };
   }
   getSnapshot = () => this.view;
@@ -177,15 +293,67 @@ export class SharedPantryStore {
     this.view = { ...this.view, ...patch };
     this.listeners.forEach((listener) => listener());
   }
+  /** Writes need a fresh read, a connection and a readable journal; never an idle network. */
   get writable() {
     return (
-      !this.disposed &&
-      !this.journalBroken &&
-      this.connected() &&
-      this.view.status === 'ready' &&
-      !this.view.busy &&
-      !this.view.pending
+      !this.disposed && !this.journalBroken && this.connected() && this.view.status === 'ready'
     );
+  }
+  private derive() {
+    const stock: Record<string, StockPending> = {};
+    const rows: Record<string, true> = {};
+    let scanPending = false;
+    for (const intent of this.queue) {
+      const uncertain = this.uncertain.has(intent.id);
+      const move = (id: string, delta: number) => {
+        const entry = (stock[id] ??= { delta: 0, uncertain: false });
+        entry.delta += delta;
+        entry.uncertain ||= uncertain;
+      };
+      for (const { command } of intent.steps.slice(intent.index))
+        switch (command.action) {
+          case 'stock_batch':
+            for (const entry of command.payload.deltas) move(entry.product_id, entry.delta);
+            break;
+          case 'scan':
+            scanPending = true;
+            move(command.payload.product_id, command.payload.delta);
+            break;
+          case 'stock':
+            move(command.payload.product_id, command.payload.delta);
+            break;
+          case 'adjust_scan':
+          case 'undo_scan':
+            scanPending = true;
+            break;
+          case 'update_shopping':
+          case 'delete_shopping':
+            rows[command.payload.shopping_id] = true;
+            break;
+          case 'mark_shopping':
+            rows[`auto:${command.payload.product_id}`] = true;
+            break;
+          case 'update_product':
+          case 'delete_product':
+          case 'photo':
+            rows[command.payload.product_id] = true;
+            break;
+        }
+    }
+    for (const [id, entry] of Object.entries(stock)) if (entry.delta === 0) delete stock[id];
+    return {
+      queue: [...this.queue],
+      writing: this.inFlight !== null,
+      uncertain: this.queue.find((i) => this.uncertain.has(i.id)) ?? null,
+      stock,
+      rows,
+      scanPending,
+    };
+  }
+  /** The message that stays while nothing else is reported. */
+  private restingError() {
+    if (this.journalBroken) return this.brokenMessage;
+    return this.queue.some((i) => this.uncertain.has(i.id)) ? UNCERTAIN_RESTING : '';
   }
   private invalidate(snapshot: ReserveSnapshot) {
     if (this.view.scan && snapshot.reserve.revision !== this.view.scan.revision)
@@ -202,15 +370,14 @@ export class SharedPantryStore {
       throw new BackendError('Vous n’avez plus accès à cette réserve.', 'rejected', '42501');
     return snapshot;
   }
-  private cacheConfirmed(snapshot: ReserveSnapshot, syncedAt: number) {
-    if (this.disposed || !this.cache) return;
+  /** Writes the offline copy; returns the cache status to publish with the snapshot. */
+  private cacheConfirmed(snapshot: ReserveSnapshot, syncedAt: number): Partial<SharedView> {
+    if (this.disposed || !this.cache) return {};
     try {
       this.cache.write(this.userId, snapshot, syncedAt);
-      this.publish({ cacheError: '' });
+      return { cacheError: '' };
     } catch {
-      this.publish({
-        cacheError: 'La copie hors ligne n’a pas pu être conservée sur cet appareil.',
-      });
+      return { cacheError: 'La copie hors ligne n’a pas pu être conservée sur cet appareil.' };
     }
   }
   private bounded<T>(request: Promise<T>, write: boolean): Promise<T> {
@@ -239,222 +406,502 @@ export class SharedPantryStore {
       );
     });
   }
+  /** Full read. Skipped while a write is on the network: its receipt brings the next state. */
   refresh = async () => {
-    if (this.disposed || this.view.busy) return;
+    if (this.disposed || this.inFlight) return;
     if (!this.connected()) {
-      this.publish({ status: 'offline', error: 'Hors ligne. Les modifications sont suspendues.' });
+      this.offline();
       return;
     }
     if (this.reading) return this.reading;
     this.reading = (async () => {
       try {
         const snapshot = await this.readConfirmed();
-        if (this.disposed || this.view.busy) return;
-        if (this.view.snapshot && snapshot.reserve.revision < this.view.snapshot.reserve.revision)
-          return;
+        if (this.disposed || this.inFlight) return;
         const syncedAt = Date.now();
-        this.cacheConfirmed(snapshot, syncedAt);
+        this.lastContact = syncedAt;
+        this.readOnce = true;
+        const current = this.view.snapshot;
+        const fresher = !current || snapshot.reserve.revision >= current.reserve.revision;
+        const error = this.readFailed ? this.restingError() : this.view.error;
+        this.readFailed = false;
         this.publish({
-          snapshot,
+          ...(fresher
+            ? { snapshot, ...this.cacheConfirmed(snapshot, syncedAt), ...this.invalidate(snapshot) }
+            : {}),
           status: this.connected() ? 'ready' : 'offline',
           syncedAt,
-          ...this.invalidate(snapshot),
-          error: this.view.pending || this.journalBroken ? this.view.error : '',
+          error,
         });
+        if (this.queue.length) this.kick();
       } catch (error) {
-        if (this.disposed || this.view.busy) return;
-        const failure = backendError(error);
-        if (failure.code === '42501') {
-          try {
-            this.cache?.clear();
-          } catch {
-            this.publish({
-              cacheError:
-                'L’effacement de la copie privée a échoué. Effacez les données de ce site dans le navigateur.',
-            });
-          }
-        }
-        this.publish({
-          status: this.connected() ? (this.view.snapshot ? 'stale' : 'error') : 'offline',
-          error: failure.message,
-          ...(failure.code === '42501' ? { snapshot: null, scan: null } : {}),
-        });
+        if (this.disposed || this.inFlight) return;
+        this.failRead(error);
       } finally {
         this.reading = null;
       }
     })();
     return this.reading;
   };
-  offline = () =>
-    this.publish({ status: 'offline', error: 'Hors ligne. Les modifications sont suspendues.' });
-  dispose() {
-    clearPhotoDrafts(this.userId, this.reserveId);
-    this.disposed = true;
-    this.listeners.clear();
-    this.view = { ...this.view, snapshot: null, scan: null, pending: null };
-  }
-  private savePending(pending: PendingIntent | null) {
-    if (pending) this.journal.setItem(this.key, JSON.stringify(pending));
-    else this.journal.removeItem(this.key);
-    this.publish({ pending });
-  }
-  async mutate(
-    commands: ReserveCommand[],
-    label: string,
-    meta: Pick<PendingIntent, 'productId' | 'scanMode' | 'localScan'> = {},
-  ): Promise<boolean> {
-    if (!this.writable) {
-      this.publish({
-        error: this.view.pending
-          ? 'Reprenez la demande en attente avant une nouvelle action.'
-          : 'Actualisez la réserve et attendez la fin de la demande avant de la modifier.',
-      });
-      return false;
+  private failRead(error: unknown) {
+    const failure = backendError(error);
+    if (failure.code === '42501') {
+      try {
+        this.cache?.clear();
+      } catch {
+        this.publish({
+          cacheError:
+            'L’effacement de la copie privée a échoué. Effacez les données de ce site dans le navigateur.',
+        });
+      }
     }
-    if (!commands.length) return true;
-    try {
-      this.savePending({
-        version: 1,
-        steps: commands.map((command) => ({ id: crypto.randomUUID(), command })),
-        index: 0,
-        label,
-        ...meta,
-      });
-    } catch {
-      this.publish({
-        error:
-          'Impossible de conserver la clé de reprise sur cet appareil. Aucune demande envoyée.',
-      });
-      return false;
-    }
-    return this.resume();
+    this.readFailed = true;
+    this.publish({
+      status: this.connected() ? (this.view.snapshot ? 'stale' : 'error') : 'offline',
+      error: failure.message,
+      ...(failure.code === '42501' ? { snapshot: null, scan: null } : {}),
+    });
   }
-  resume = async (): Promise<boolean> => {
-    const pending = this.view.pending;
-    if (this.disposed || !pending || this.view.busy) return false;
+  /**
+   * Light synchronization: the revision alone (a few bytes), the snapshot only when it moved.
+   * Also retries an intention left without an answer.
+   */
+  poll = async () => {
+    if (this.disposed) return;
     if (!this.connected()) {
       this.offline();
-      return false;
+      return;
     }
-    this.publish({ busy: true, error: '', notice: '' });
-    // A read already in flight must finish before publishing a mutation's snapshot.
-    if (this.reading) await this.reading;
+    if (!this.readOnce) return this.refresh();
+    if (this.uncertain.size) this.kick();
+    if (this.inFlight || this.reading || this.polling) return;
+    this.polling = (async () => {
+      try {
+        const revision = await this.bounded(this.backend.getRevision(this.reserveId), false);
+        if (this.disposed) return;
+        this.lastContact = Date.now();
+        const known = this.view.snapshot?.reserve.revision;
+        if (revision === null || known === undefined || revision > known) await this.refresh();
+        else if (this.view.status !== 'ready' || this.readFailed) {
+          const error = this.readFailed ? this.restingError() : this.view.error;
+          this.readFailed = false;
+          this.publish({ status: this.connected() ? 'ready' : 'offline', error });
+        }
+      } catch (error) {
+        if (this.disposed || this.inFlight) return;
+        // One lost answer on a mobile network is not an outage.
+        if (Date.now() - this.lastContact < CONTACT_GRACE_MS) return;
+        this.failRead(error);
+      } finally {
+        this.polling = null;
+      }
+    })();
+    return this.polling;
+  };
+  offline = () => {
+    this.readFailed = true;
+    this.publish({ status: 'offline', error: 'Hors ligne. Les modifications sont suspendues.' });
+  };
+  dispose() {
+    clearPhotoDrafts(this.userId, this.reserveId);
+    if (this.timer) clearTimeout(this.timer);
+    this.disposed = true;
+    this.listeners.clear();
+    for (const id of [...this.waiters.keys()]) this.resolve(id, false);
+    this.view = {
+      ...this.view,
+      snapshot: null,
+      scan: null,
+      queue: [],
+      uncertain: null,
+      stock: {},
+      rows: {},
+    };
+  }
+  private create(commands: ReserveCommand[], label: string, meta: IntentMeta): PendingIntent {
+    // Strictly increasing: the journal keeps the sending order across a reload.
+    const createdAt = Math.max(Date.now(), this.lastCreated + 1);
+    this.lastCreated = createdAt;
+    const steps = commands.map((command) => ({ id: crypto.randomUUID(), command }));
+    return { version: 2, id: steps[0].id, createdAt, steps, index: 0, sent: false, label, ...meta };
+  }
+  private save(intent: PendingIntent) {
+    this.journal.setItem(this.prefix + intent.id, JSON.stringify(intent));
+  }
+  private drop(intent: PendingIntent) {
+    this.queue = this.queue.filter((i) => i.id !== intent.id);
+    this.uncertain.delete(intent.id);
+    this.taps.delete(intent.id);
     try {
-      let receipt: MutationReceipt | undefined;
-      let snapshot: ReserveSnapshot | undefined;
-      for (let index = pending.index; index < pending.steps.length; index++) {
-        if (this.disposed) return false;
-        const step = pending.steps[index];
+      this.journal.removeItem(this.prefix + intent.id);
+    } catch {
+      // A settled intention left in the journal would be replayed after a reload.
+      this.journalBroken = true;
+      this.brokenMessage = JOURNAL_STUCK;
+    }
+  }
+  private wait(id: string) {
+    return new Promise<boolean>((resolve) =>
+      this.waiters.set(id, [...(this.waiters.get(id) ?? []), resolve]),
+    );
+  }
+  private resolve(id: string, confirmed: boolean) {
+    const waiting = this.waiters.get(id);
+    this.waiters.delete(id);
+    waiting?.forEach((resolve) => resolve(confirmed));
+  }
+  private kick() {
+    if (!this.pumping) void this.pump();
+  }
+  private arm(ms: number) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.kick();
+    }, ms);
+  }
+  private dueIn(intent: PendingIntent) {
+    const taps = this.taps.get(intent.id);
+    if (!taps) return 0;
+    return Math.min(taps.last + BATCH_QUIET_MS, taps.first + BATCH_MAX_MS) - Date.now();
+  }
+  /** Sends the queue in order, one intention at a time; stops on an intention without answer. */
+  private async pump() {
+    if (this.pumping || this.disposed) return;
+    this.pumping = true;
+    try {
+      for (;;) {
+        // A read already in flight must finish before a receipt is applied.
+        if (this.reading) await this.reading;
+        if (this.polling) await this.polling;
+        const head = this.queue[0];
+        if (this.disposed || !head || !this.readOnce || this.journalBroken) return;
+        if (!this.connected()) {
+          this.offline();
+          return;
+        }
+        // Taps keep joining the batch until its window closes or another intention waits.
+        if (head.batch && !head.sent && this.queue.length === 1) {
+          const wait = this.dueIn(head);
+          if (wait > 0) {
+            this.arm(wait);
+            return;
+          }
+        }
+        if ((await this.send(head)) === 'uncertain') return;
+      }
+    } finally {
+      this.pumping = false;
+    }
+  }
+  private async send(intent: PendingIntent): Promise<'done' | 'refused' | 'uncertain'> {
+    let receipt: MutationReceipt | undefined;
+    let confirmed: Partial<SharedView> = {};
+    try {
+      for (let index = intent.index; index < intent.steps.length; index++) {
+        const step = intent.steps[index];
+        if (!intent.sent) {
+          // Journaled as sent BEFORE the network: from now on only a replay may follow.
+          intent.sent = true;
+          try {
+            this.save(intent);
+          } catch {
+            intent.sent = false;
+            throw new JournalError();
+          }
+        }
+        this.inFlight = intent.id;
+        this.taps.delete(intent.id);
+        this.publish(this.derive());
         receipt = await this.bounded(
           this.backend.execute(step.id, this.reserveId, step.command),
           true,
         );
-        if (pending.productId && receipt.product_id && receipt.product_id !== pending.productId)
+        if (this.disposed) return 'uncertain';
+        if (intent.productId && receipt.product_id && receipt.product_id !== intent.productId)
           throw new BackendError(
             'Résultat incohérent avec la demande locale. Reprenez pour vérifier.',
             'uncertain',
           );
-        if (this.disposed) return false;
-        // Even a replayed receipt is followed by a CURRENT snapshot, never a historical projection.
+        confirmed = await this.absorb(receipt);
+        if (this.disposed) return 'uncertain';
+        if (index + 1 < intent.steps.length) {
+          this.publish(confirmed);
+          intent.index = index + 1;
+          intent.sent = false;
+          try {
+            this.save(intent);
+          } catch {
+            /* A reload replays the confirmed step with its own key: harmless. */
+          }
+        }
+      }
+    } catch (error) {
+      this.inFlight = null;
+      if (this.disposed) return 'uncertain';
+      if (error instanceof JournalError) {
+        this.drop(intent);
+        this.publish({ ...this.derive(), error: JOURNAL_FULL });
+        this.resolve(intent.id, false);
+        return 'refused';
+      }
+      const failure = backendError(error, true);
+      if (failure.kind === 'rejected') {
+        await this.refuse(intent, failure);
+        return 'refused';
+      }
+      this.uncertain.add(intent.id);
+      this.publish({ ...this.derive(), error: failure.message });
+      this.resolve(intent.id, false);
+      return 'uncertain';
+    }
+    this.inFlight = null;
+    this.complete(intent, receipt!, confirmed);
+    return 'done';
+  }
+  /**
+   * The confirmed state after a receipt: patch N → N+1, or a current read. Returned, not
+   * published, so that the new value and the end of its intention appear together.
+   */
+  private async absorb(receipt: MutationReceipt): Promise<Partial<SharedView>> {
+    const current = this.view.snapshot;
+    let snapshot = current;
+    // A known revision at or after the receipt already contains the write.
+    if (!current || receipt.revision > current.reserve.revision) {
+      if (current && patchable(current, receipt)) snapshot = applyReceipt(current, receipt);
+      else {
+        // Even a replayed receipt is followed by a CURRENT snapshot, never a historical one.
         try {
           snapshot = await this.readConfirmed();
-          if (snapshot.reserve.revision < receipt.revision)
-            throw new Error('Snapshot older than confirmed receipt');
         } catch {
+          snapshot = null;
+        }
+        if (!snapshot || snapshot.reserve.revision < receipt.revision)
           throw new BackendError(
             'Demande reçue, mais actualisation interrompue. Reprenez pour vérifier le résultat.',
             'uncertain',
           );
-        }
-        if (this.disposed) return false;
-        const syncedAt = Date.now();
-        this.cacheConfirmed(snapshot, syncedAt);
-        this.publish({
-          snapshot,
-          status: this.connected() ? 'ready' : 'offline',
-          syncedAt,
-          ...this.invalidate(snapshot),
-        });
-        if (index + 1 < pending.steps.length) this.savePending({ ...pending, index: index + 1 });
       }
-      if (!receipt || !snapshot) return false;
-      let scan: SharedScan | null = null;
-      let scanInvalidation = this.view.scan
-        ? 'Une autre modification a invalidé ce scan. Scannez à nouveau pour ajuster.'
-        : this.view.scanInvalidation;
-      if (receipt.scan_id && receipt.cancelled)
-        scanInvalidation = 'Dernier scan annulé. Scannez à nouveau pour traiter des exemplaires.';
-      else if (
-        receipt.scan_id &&
-        pending.scanMode &&
-        receipt.processed !== undefined &&
-        receipt.stock !== undefined &&
-        receipt.scan_version !== undefined
-      ) {
-        if (receipt.revision === snapshot.reserve.revision) {
-          const initial = receipt.stock - pending.scanMode * receipt.processed;
-          scan = {
-            id: receipt.scan_id,
-            version: receipt.scan_version,
-            quantity: receipt.processed,
-            mode: pending.scanMode,
-            limit: pending.scanMode === 1 ? MAX_QUANTITY - initial : initial,
-            revision: receipt.revision,
-          };
-          scanInvalidation = '';
-        } else
-          scanInvalidation =
-            'La réserve a déjà changé depuis ce scan. Son ajustement est désactivé.';
-      }
-      this.savePending(null);
+    }
+    if (this.disposed || !snapshot) return {};
+    const syncedAt = Date.now();
+    this.lastContact = syncedAt;
+    return {
+      snapshot,
+      status: this.connected() ? 'ready' : 'offline',
+      syncedAt,
+      ...(snapshot !== current ? this.cacheConfirmed(snapshot, syncedAt) : {}),
+      ...this.invalidate(snapshot),
+    };
+  }
+  private complete(
+    intent: PendingIntent,
+    receipt: MutationReceipt,
+    confirmed: Partial<SharedView>,
+  ) {
+    const wasUncertain = this.uncertain.has(intent.id);
+    this.drop(intent);
+    if (intent.batch) {
+      // Grouped taps are silent: the row shows the confirmed value without its pending delta.
       this.publish({
-        busy: false,
-        scan,
-        scanInvalidation,
-        error: '',
-        notice: pending.label,
-        lastProductId:
-          pending.localScan || pending.scanMode || receipt.scan_id
-            ? (pending.productId ?? this.view.lastProductId)
-            : this.view.lastProductId,
-        completed: this.view.completed + 1,
-        completionLabel: pending.label,
+        ...confirmed,
+        ...this.derive(),
+        ...(wasUncertain ? { error: this.restingError() } : {}),
       });
-      return true;
-    } catch (error) {
-      const failure = backendError(error, true);
-      if (failure.kind === 'rejected') {
-        const message =
-          (this.view.pending?.index ?? 0) > 0 &&
-          pending.steps[this.view.pending?.index ?? 0]?.command.action === 'photo'
-            ? 'La fiche a été enregistrée, mais la photo n’a pas été modifiée par cette demande. Actualisez avant de réessayer.'
-            : (this.view.pending?.index ?? 0) > 0 &&
-                pending.steps[0].command.action === 'create_product'
-              ? `${failure.message} La fiche créée est conservée. Fermez ce formulaire puis scannez son code pour réessayer le mouvement.`
-              : failure.message;
-        try {
-          this.savePending(null);
-        } catch {
-          /* Keep retry information if storage is unavailable. */
-        }
-        this.publish({
-          busy: false,
-          error: message,
-          scan: null,
-          scanInvalidation: failure.code === '40001' ? failure.message : this.view.scanInvalidation,
-        });
-        await this.refresh();
-        this.publish({ error: message });
-      } else this.publish({ busy: false, status: 'stale', error: failure.message });
+      this.resolve(intent.id, true);
+      return;
+    }
+    let scan: SharedScan | null = null;
+    let scanInvalidation = this.view.scan
+      ? 'Une autre modification a invalidé ce scan. Scannez à nouveau pour ajuster.'
+      : this.view.scanInvalidation;
+    const revision = (confirmed.snapshot ?? this.view.snapshot)?.reserve.revision;
+    if (receipt.scan_id && receipt.cancelled)
+      scanInvalidation = 'Dernier scan annulé. Scannez à nouveau pour traiter des exemplaires.';
+    else if (
+      receipt.scan_id &&
+      intent.scanMode &&
+      receipt.processed !== undefined &&
+      receipt.stock !== undefined &&
+      receipt.scan_version !== undefined
+    ) {
+      if (receipt.revision === revision) {
+        const initial = receipt.stock - intent.scanMode * receipt.processed;
+        scan = {
+          id: receipt.scan_id,
+          version: receipt.scan_version,
+          quantity: receipt.processed,
+          mode: intent.scanMode,
+          limit: intent.scanMode === 1 ? MAX_QUANTITY - initial : initial,
+          revision: receipt.revision,
+        };
+        scanInvalidation = '';
+      } else
+        scanInvalidation = 'La réserve a déjà changé depuis ce scan. Son ajustement est désactivé.';
+    }
+    this.publish({
+      ...confirmed,
+      ...this.derive(),
+      scan,
+      scanInvalidation,
+      error: this.restingError(),
+      notice: intent.label,
+      lastProductId:
+        intent.localScan || intent.scanMode || receipt.scan_id
+          ? (intent.productId ?? this.view.lastProductId)
+          : this.view.lastProductId,
+      completed: this.view.completed + 1,
+      completionLabel: intent.label,
+    });
+    this.resolve(intent.id, true);
+  }
+  /** A refusal is final: nothing was written. The intention leaves and the state is reread. */
+  private async refuse(intent: PendingIntent, failure: BackendError) {
+    const step = intent.steps[intent.index];
+    const deltas = step.command.action === 'stock_batch' ? step.command.payload.deltas : [];
+    if (intent.batch && deltas.length > 1 && productRefusals.includes(failure.reason ?? '')) {
+      // stock_batch is all or none: each product is retried alone to isolate the refused one.
+      const singles = deltas.map((entry) => ({
+        ...this.create([{ action: 'stock_batch', payload: { deltas: [entry] } }], intent.label, {
+          batch: true,
+        }),
+        createdAt: intent.createdAt,
+      }));
+      try {
+        singles.forEach((single) => this.save(single));
+        this.drop(intent);
+        this.queue = [...singles, ...this.queue];
+        this.publish(this.derive());
+        this.resolve(intent.id, false);
+        return;
+      } catch {
+        for (const single of singles) this.drop(single);
+      }
+    }
+    this.drop(intent);
+    const message =
+      intent.index > 0 && step.command.action === 'photo'
+        ? 'La fiche a été enregistrée, mais la photo n’a pas été modifiée par cette demande. Actualisez avant de réessayer.'
+        : intent.index > 0 && intent.steps[0].command.action === 'create_product'
+          ? `${failure.message} La fiche créée est conservée. Fermez ce formulaire puis scannez son code pour réessayer le mouvement.`
+          : failure.message;
+    const refused = { ...this.view.refused };
+    // An expired or reused key says nothing about the product: only its message is shown.
+    if (!['request_expired', 'idempotency_key_reused'].includes(failure.reason ?? ''))
+      for (const { command } of intent.steps.slice(intent.index))
+        if (command.action === 'stock_batch')
+          for (const entry of command.payload.deltas) refused[entry.product_id] = message;
+        else if (command.action === 'stock' || command.action === 'scan')
+          refused[command.payload.product_id] = message;
+    this.publish({
+      ...this.derive(),
+      refused,
+      error: message,
+      ...(intent.batch
+        ? {}
+        : {
+            scan: null,
+            scanInvalidation:
+              failure.code === '40001' ? failure.message : this.view.scanInvalidation,
+          }),
+    });
+    this.resolve(intent.id, false);
+    await this.refresh();
+    this.publish({ error: message });
+  }
+  /**
+   * One tap on ±: joins the batch not sent yet (one delta per product), or starts the next one.
+   * Accepted only within 0…9999 of the confirmed quantity plus what is already pending.
+   */
+  changeStock(p: Pick<Product, 'id'>, delta: 1 | -1): boolean {
+    if (!this.writable) {
+      this.publish({ error: 'Actualisez la réserve avant de la modifier.' });
       return false;
     }
-  };
-  changeStock(p: Product, delta: 1 | -1) {
-    return this.mutate(
-      [{ action: 'stock', payload: { product_id: p.id, delta } }],
-      'Quantité mise à jour.',
-    );
+    const confirmed = this.view.snapshot?.products.find((x) => x.id === p.id);
+    if (!confirmed) return false;
+    const next = confirmed.quantity + (this.view.stock[p.id]?.delta ?? 0) + delta;
+    if (next < 0 || next > MAX_QUANTITY) return false;
+    const tail = this.queue.at(-1);
+    const open = tail?.batch && !tail.sent && tail.steps[0].command.action === 'stock_batch';
+    const previous = open
+      ? (tail.steps[0].command.payload as { deltas: { product_id: string; delta: number }[] })
+          .deltas
+      : [];
+    const deltas = previous.some((entry) => entry.product_id === p.id)
+      ? previous
+          .map((entry) =>
+            entry.product_id === p.id ? { ...entry, delta: entry.delta + delta } : entry,
+          )
+          .filter((entry) => entry.delta !== 0)
+      : [...previous, { product_id: p.id, delta }];
+    const command: ReserveCommand = { action: 'stock_batch', payload: { deltas } };
+    const intent: PendingIntent = open
+      ? { ...tail, steps: [{ id: tail.steps[0].id, command }] }
+      : this.create([command], 'Quantité mise à jour.', { batch: true });
+    try {
+      if (!deltas.length) this.journal.removeItem(this.prefix + intent.id);
+      else this.save(intent);
+    } catch {
+      this.publish({ error: JOURNAL_FULL });
+      return false;
+    }
+    if (!deltas.length) this.drop(intent);
+    else if (open) this.queue = [...this.queue.slice(0, -1), intent];
+    else this.queue = [...this.queue, intent];
+    const now = Date.now();
+    const taps = this.taps.get(intent.id);
+    if (deltas.length) this.taps.set(intent.id, { first: taps?.first ?? now, last: now });
+    const { [p.id]: _, ...refused } = this.view.refused;
+    this.publish({ ...this.derive(), refused, error: this.restingError(), notice: '' });
+    this.kick();
+    return true;
   }
+  /**
+   * Any other intention: journaled, queued, settled by its receipt. Refused while another
+   * intention awaits its answer, so that a retry by the user cannot double it.
+   */
+  async mutate(
+    commands: ReserveCommand[],
+    label: string,
+    meta: Omit<IntentMeta, 'batch'> = {},
+  ): Promise<boolean> {
+    if (!this.writable || this.view.uncertain) {
+      this.publish({
+        error: this.view.uncertain
+          ? 'Reprenez la demande en attente avant une nouvelle action.'
+          : 'Actualisez la réserve avant de la modifier.',
+      });
+      return false;
+    }
+    if (!commands.length) return true;
+    const intent = this.create(commands, label, meta);
+    try {
+      this.save(intent);
+    } catch {
+      this.publish({ error: JOURNAL_FULL });
+      return false;
+    }
+    this.queue = [...this.queue, intent];
+    const settled = this.wait(intent.id);
+    this.publish({ ...this.derive(), error: this.restingError(), notice: '' });
+    this.kick();
+    return settled;
+  }
+  /** Sends the first intention now (an uncertain one is replayed with its key). */
+  resume = async (): Promise<boolean> => {
+    const head = this.queue[0];
+    if (this.disposed || !head) return false;
+    if (!this.connected()) {
+      this.offline();
+      return false;
+    }
+    if (!this.readOnce) await this.refresh();
+    if (!this.readOnce || this.journalBroken) return false;
+    const settled = this.wait(head.id);
+    this.kick();
+    return settled;
+  };
   scanProduct(productId: string, mode: 1 | -1) {
     return this.mutate(
       [{ action: 'scan', payload: { product_id: productId, delta: mode } }],
@@ -462,9 +909,10 @@ export class SharedPantryStore {
       { productId, scanMode: mode, localScan: true },
     );
   }
+  /** Corrections wait for the previous one: each needs the scan version it produced. */
   adjustScan(delta: 1 | -1) {
     const scan = this.view.scan;
-    if (!scan) return Promise.resolve(false);
+    if (!scan || this.view.scanPending) return Promise.resolve(false);
     return this.mutate(
       [
         {
@@ -482,7 +930,7 @@ export class SharedPantryStore {
   }
   undoScan() {
     const scan = this.view.scan;
-    if (!scan) return Promise.resolve(false);
+    if (!scan || this.view.scanPending) return Promise.resolve(false);
     return this.mutate(
       [{ action: 'undo_scan', payload: { scan_id: scan.id, expected_version: scan.version } }],
       'Dernier scan annulé.',

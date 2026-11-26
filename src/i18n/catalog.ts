@@ -1039,6 +1039,32 @@ export const catalog = {
       en: '{0} The created product is retained. Close this form and scan its barcode to retry the movement.',
     },
   'Quantité mise à jour.': { fr: 'Quantité mise à jour.', en: 'Quantity updated.' },
+  '{0} en attente': { fr: '{0} en attente', en: '{0} pending' },
+  '{0} à vérifier': { fr: '{0} à vérifier', en: '{0} to check' },
+  Refusé: { fr: 'Refusé', en: 'Refused' },
+  'Une demande reste à vérifier. Elle est reprise automatiquement.': {
+    fr: 'Une demande reste à vérifier. Elle est reprise automatiquement.',
+    en: 'A request still needs checking. It is retried automatically.',
+  },
+  'Une demande de plus de 7 jours n’a pas pu être vérifiée : elle est abandonnée. Vérifiez le stock.':
+    {
+      fr: 'Une demande de plus de 7 jours n’a pas pu être vérifiée : elle est abandonnée. Vérifiez le stock.',
+      en: 'A request older than 7 days could not be checked and was given up. Check the stock.',
+    },
+  'Le journal des demandes n’a pas pu être mis à jour. Déconnectez-vous puis reconnectez-vous avant toute modification.':
+    {
+      fr: 'Le journal des demandes n’a pas pu être mis à jour. Déconnectez-vous puis reconnectez-vous avant toute modification.',
+      en: 'The request log could not be updated. Sign out and back in before making changes.',
+    },
+  'Actualisez la réserve avant de la modifier.': {
+    fr: 'Actualisez la réserve avant de la modifier.',
+    en: 'Refresh the pantry before changing it.',
+  },
+  'Cette demande a déjà été traitée avec d’autres paramètres. Vérifiez le stock avant de recommencer.':
+    {
+      fr: 'Cette demande a déjà été traitée avec d’autres paramètres. Vérifiez le stock avant de recommencer.',
+      en: 'This request was already processed with other parameters. Check the stock before trying again.',
+    },
   'Restauration terminée.': { fr: 'Restauration terminée.', en: 'Restoration complete.' },
   'Un exemplaire ajouté.': { fr: 'Un exemplaire ajouté.', en: 'One package added.' },
   'Un exemplaire retiré.': { fr: 'Un exemplaire retiré.', en: 'One package removed.' },

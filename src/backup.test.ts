@@ -379,7 +379,7 @@ describe('private offline copy', () => {
     expect(store.getSnapshot().snapshot?.products).toHaveLength(1);
     expect(await store.deleteShopping('item')).toBe(false);
     expect(calls).toBe(0);
-    expect(store.getSnapshot().pending).toBeNull();
+    expect(store.getSnapshot().queue).toEqual([]);
     online = true;
     await store.refresh();
     expect(store.writable).toBe(true);

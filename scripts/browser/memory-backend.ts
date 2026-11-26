@@ -3,7 +3,7 @@
 // same refusal codes, same receipts with changed rows. The shared contract scenarios
 // (scripts/backend/contract.scenarios.ts) run against both this backend and the local stack,
 // so a divergence fails a test. Never initializes a Supabase client or makes a request.
-import { SharedPantryStore, snapshotState } from '../../src/backend/store';
+import { clearPrivateIntents, SharedPantryStore, snapshotState } from '../../src/backend/store';
 import type {
   CategoryRow,
   MarkRow,
@@ -733,7 +733,16 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
   };
 }
 
-export function memoryReserve(initial: State) {
+/** Removes the write journal of the fixture account (localStorage), keeping preferences. */
+export function clearFixtureJournal() {
+  clearPrivateIntents(localStorage);
+}
+/**
+ * A fresh in-memory server per page. Its journal starts empty unless keepJournal: entries
+ * left by a previous page refer to a server that no longer exists.
+ */
+export function memoryReserve(initial: State, { keepJournal = false } = {}) {
+  if (!keepJournal) clearFixtureJournal();
   const rules = memoryBackend(snapshotFromState(initial));
   let online = true;
   let failure: Failure = 'none';
@@ -812,5 +821,7 @@ export type FixtureControls = ReturnType<typeof memoryReserve>;
 declare global {
   interface Window {
     fixture: FixtureControls;
+    clearFixtureJournal: () => void;
   }
 }
+if (typeof window !== 'undefined') window.clearFixtureJournal = clearFixtureJournal;

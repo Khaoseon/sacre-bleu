@@ -121,6 +121,8 @@ try {
   let offRequests = 0,
     slowRead = false,
     dropMutation = false;
+  const mutationKeys = [];
+  let replayGate = null;
   for (let index = 0; index < 2; index++) {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -162,6 +164,10 @@ try {
         external.push(url.origin);
         await route.abort();
         return;
+      }
+      if (index === 0 && url.pathname === '/rest/v1/rpc/mutate_reserve') {
+        mutationKeys.push(JSON.parse(route.request().postData()).p_request_id);
+        if (!dropMutation && replayGate) await replayGate.promise;
       }
       if (dropMutation && index === 0 && url.pathname === '/rest/v1/rpc/mutate_reserve') {
         dropMutation = false;
@@ -259,19 +265,32 @@ try {
   assert.ok(await pages[0].evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await pages[0].screenshot({ path: 'test-results/scanner-off-cooldown-dark.png' });
   await pages[0].setViewportSize({ width: 390, height: 844 });
-  dropMutation = true;
-  await present(pages[0], '3274080005003');
-  await pages[0].getByRole('button', { name: 'Reprendre la demande', exact: true }).waitFor();
-  const committed = await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve });
-  const committedQuantity = committed.products.find((p) => p.id === ids[1]).quantity;
-  await pages[0].getByRole('button', { name: 'Reprendre la demande', exact: true }).click();
-  await pages[0].locator('.last-product h2').filter({ hasText: names[1] }).waitFor();
-  assert.equal(
+  // The reply is lost after the commit: the intention stays "to check", is replayed
+  // automatically with the same key, and the movement is counted once.
+  const quantityOf = async (id) =>
     (await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve })).products.find(
-      (p) => p.id === ids[1],
-    ).quantity,
-    committedQuantity,
-  );
+      (p) => p.id === id,
+    ).quantity;
+  const beforeLost = await quantityOf(ids[1]);
+  const firstLost = mutationKeys.length;
+  dropMutation = true;
+  let release;
+  replayGate = { promise: new Promise((done) => (release = done)) };
+  await present(pages[0], '3274080005003');
+  await pages[0].locator('.topbar').getByText('Demande à vérifier', { exact: true }).waitFor();
+  await pages[0].getByRole('button', { name: 'Reprendre la demande', exact: true }).waitFor();
+  assert.equal(await pages[0].locator('.last-product[data-confirmed=true]').count(), 0);
+  // Replays are held here: until one is answered, nothing is shown as done.
+  await pages[0].waitForTimeout(4500);
+  assert.equal(await pages[0].locator('.last-product[data-confirmed=true]').count(), 0);
+  replayGate = null;
+  release();
+  await pages[0].locator('.last-product h2').filter({ hasText: names[1] }).waitFor();
+  await pages[0].locator('.last-product[data-confirmed=true]').waitFor();
+  assert.equal(await quantityOf(ids[1]), beforeLost + 1);
+  const replayed = mutationKeys.slice(firstLost);
+  assert.ok(replayed.length >= 2, 'lost reply then replay');
+  assert.equal(new Set(replayed).size, 1, 'one idempotency key for the lost scan');
   await present(pages[0], '3017620422003');
   await pages[0].locator('.last-product h2').filter({ hasText: names[0] }).waitFor();
   assert.equal(offRequests, 1);

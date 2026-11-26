@@ -40,7 +40,7 @@ export function BackupSettings({ store }: { store: SharedPantryStore }) {
       </p>
       <button
         className="secondary-button"
-        disabled={!snapshot || view.busy || !!view.pending}
+        disabled={!snapshot || view.queue.length > 0}
         onClick={exportCurrent}
       >
         {t('Exporter la réserve JSON')}

@@ -301,13 +301,20 @@ try {
     .locator('.quantity');
   await page.evaluate(() => window.polish.hold());
   await quantity.getByRole('button', { name: 'Ajouter un Penne rigate', exact: true }).click();
-  assert.equal(await quantity.locator('.quantity-value').innerText(), '3');
-  assert(await quantity.getByRole('button').last().isDisabled());
+  // The confirmed value stays, its pending delta beside it; no global lock on the row.
+  assert.equal(await quantity.locator('.quantity-value > span').first().innerText(), '3');
+  assert.equal(await quantity.locator('.quantity-state').innerText(), '+1');
+  assert.equal(await quantity.getAttribute('data-pending'), 'waiting');
+  assert(!(await quantity.getByRole('button').last().isDisabled()));
+  // A pending write no longer blocks page swipes; the delta waits in the store meanwhile.
   await drag([
     [300, 450],
     [150, 450],
   ]);
+  await exactPage(1);
+  await nav.locator('button').nth(0).click();
   await exactPage(0);
+  assert.equal(await quantity.locator('.quantity-state').innerText(), '+1');
   await page.evaluate(() => window.polish.finish());
   await page.waitForFunction(() => document.querySelector('.quantity[aria-busy]') === null);
   assert.equal(await quantity.locator('.quantity-value').innerText(), '4');
@@ -422,7 +429,7 @@ try {
 
   // Scanner presentation: detection, failure and uncertain writes never use success motion.
   for (const failure of ['rejected', 'uncertain']) {
-    await page.evaluate(() => sessionStorage.clear());
+    await page.evaluate(() => window.clearFixtureJournal());
     await page.goto(origin + '/scripts/browser/polish-harness.html?shared');
     await nav.locator('button').nth(1).click();
     await exactPage(1);
@@ -441,7 +448,7 @@ try {
 
   // CSS AND JS reduced-motion, including a preference change during a running FLIP/exit.
   // Start from a clean journal: the uncertain write above must not lock this fresh reserve.
-  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => window.clearFixtureJournal());
   await page.goto(origin + '/scripts/browser/polish-harness.html');
   await nav.locator('button').nth(2).click();
   await exactPage(2);

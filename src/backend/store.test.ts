@@ -1,19 +1,61 @@
-import { describe, expect, it, vi } from 'vitest';
-import { clearPrivateIntents, PENDING_PREFIX, SharedPantryStore } from './store';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  BATCH_MAX_MS,
+  BATCH_QUIET_MS,
+  clearPrivateIntents,
+  INTENT_MAX_AGE_MS,
+  LEGACY_PENDING_PREFIX,
+  PENDING_PREFIX,
+  SharedPantryStore,
+  type PendingIntent,
+} from './store';
 import { BackendError } from './errors';
-import type { ReserveBackend, ReserveSnapshot } from './contracts';
+import type { MutationReceipt, ReserveBackend, ReserveSnapshot } from './contracts';
 import { ScanRecognition } from '../model';
-const snapshot = (revision = 1): ReserveSnapshot => ({
+type Row = ReserveSnapshot['products'][number];
+const product = (id: string, quantity: number): Row => ({
+  id,
+  reserve_id: 'r',
+  name: id,
+  barcode: null,
+  brand: null,
+  size: null,
+  unit: null,
+  category_id: null,
+  photo_path: null,
+  photo_version: 0,
+  off_barcode: null,
+  off_image_url: null,
+  stock_version: 1,
+  quantity,
+  minimum: null,
+  target: null,
+  updated_at: '',
+});
+const snapshot = (revision = 1, products: Row[] = []): ReserveSnapshot => ({
   reserve: { id: 'r', name: 'Réserve', owner_id: 'u', revision, created_at: '', updated_at: '' },
   members: [],
   categories: [],
   marks: [],
-  products: [],
+  products,
   shopping: [],
 });
-function setup(requestTimeoutMs = 12000) {
+/** Receipt of a stock write, with its changed rows (what the server sends). */
+const moved = (revision: number, ...products: Row[]): MutationReceipt => ({
+  revision,
+  changes: {
+    products,
+    marks: [],
+    shopping: [],
+    categories: [],
+    removed: { products: [], shopping: [], categories: [] },
+  },
+});
+const refusal = (reason: string) => new BackendError(reason, 'rejected', '23514', reason);
+function storage() {
   const data = new Map<string, string>();
-  const journal = {
+  return {
+    data,
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => {
       data.set(key, value);
@@ -21,10 +63,19 @@ function setup(requestTimeoutMs = 12000) {
     removeItem: (key: string) => {
       data.delete(key);
     },
+    key: (index: number) => [...data.keys()][index] ?? null,
+    get length() {
+      return data.size;
+    },
   };
+}
+function setup(requestTimeoutMs = 12000, initial = snapshot()) {
+  const journal = storage();
+  const data = journal.data;
   const execute = vi.fn<ReserveBackend['execute']>().mockResolvedValue({ revision: 2 });
-  const getSnapshot = vi.fn<ReserveBackend['getSnapshot']>().mockResolvedValue(snapshot());
-  const backend = { execute, getSnapshot } as unknown as ReserveBackend;
+  const getSnapshot = vi.fn<ReserveBackend['getSnapshot']>().mockResolvedValue(initial);
+  const getRevision = vi.fn<ReserveBackend['getRevision']>().mockResolvedValue(1);
+  const backend = { execute, getSnapshot, getRevision } as unknown as ReserveBackend;
   let online = true;
   const store = new SharedPantryStore(backend, 'u', 'r', journal, () => online, requestTimeoutMs);
   return {
@@ -32,6 +83,7 @@ function setup(requestTimeoutMs = 12000) {
     backend,
     execute,
     getSnapshot,
+    getRevision,
     data,
     journal,
     disconnect: () => {
@@ -40,6 +92,13 @@ function setup(requestTimeoutMs = 12000) {
   };
 }
 const command = { action: 'stock', payload: { product_id: 'p', delta: 1 } } as const;
+/** Lets queued intentions, receipts and reads settle. */
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+afterEach(() => {
+  vi.useRealTimers();
+});
 describe('camera intentions through the existing shared store', () => {
   it('bounds a hung polling read, ignores its late result and resumes scanning without a reload', async () => {
     const f = setup(20);
@@ -92,7 +151,7 @@ describe('camera intentions through the existing shared store', () => {
     expect(await f.store.scanProduct('local', 1)).toBe(false);
     expect(f.store.getSnapshot().lastProductId).toBeNull();
     expect(f.store.getSnapshot().completed).toBe(0);
-    expect(f.store.getSnapshot().pending).not.toBeNull();
+    expect(f.store.getSnapshot().uncertain).not.toBeNull();
   });
   it('retains an uncertain write key after timeout; late receipt cannot trigger a second success', async () => {
     const f = setup(20);
@@ -106,7 +165,7 @@ describe('camera intentions through the existing shared store', () => {
     );
     expect(await f.store.scanProduct('local', 1)).toBe(false);
     const key = f.execute.mock.calls[0][0];
-    expect(f.store.getSnapshot().pending).not.toBeNull();
+    expect(f.store.getSnapshot().uncertain).not.toBeNull();
     late({ revision: 2, product_id: 'local' });
     await Promise.resolve();
     expect(f.store.getSnapshot().completed).toBe(0);
@@ -116,7 +175,7 @@ describe('camera intentions through the existing shared store', () => {
     expect(f.execute.mock.calls[1][0]).toBe(key);
     expect(f.store.getSnapshot().completed).toBe(1);
   });
-  it('blocks duplicates until both the receipt AND coherent stock/shopping are available', async () => {
+  it('queues a second intention without a global lock; success needs receipt AND coherent read', async () => {
     const f = setup();
     await f.store.refresh();
     let releaseReceipt!: (value: { revision: number }) => void;
@@ -134,15 +193,18 @@ describe('camera intentions through the existing shared store', () => {
         }),
     );
     const first = f.store.scanProduct('p', 1);
-    expect(f.store.getSnapshot().busy).toBe(true);
+    await settle();
+    expect(f.store.getSnapshot().writing).toBe(true);
     expect(f.store.getSnapshot().notice).toBe('');
-    expect(await f.store.scanProduct('p', 1)).toBe(false);
+    expect(f.store.writable).toBe(true);
+    const second = f.store.scanProduct('p', 1);
+    await settle();
     expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.store.getSnapshot().queue).toHaveLength(2);
     releaseReceipt({ revision: 2 });
     await vi.waitFor(() => expect(releaseSnapshot).toBeTypeOf('function'));
     expect(f.store.getSnapshot().completed).toBe(0);
     expect(f.store.getSnapshot().snapshot?.reserve.revision).toBe(1);
-    expect(f.store.writable).toBe(false);
     const confirmed = snapshot(2);
     confirmed.shopping = [
       {
@@ -160,12 +222,15 @@ describe('camera intentions through the existing shared store', () => {
     ];
     releaseSnapshot(confirmed);
     expect(await first).toBe(true);
-    expect(f.store.getSnapshot().snapshot).toBe(confirmed);
     expect(f.store.getSnapshot().snapshot?.shopping[0]).toMatchObject({
       quantity: 0,
       checked: true,
     });
-    expect(f.store.getSnapshot().completed).toBe(1);
+    expect(await second).toBe(true);
+    expect(f.execute).toHaveBeenCalledTimes(2);
+    expect(f.execute.mock.calls[0][0]).not.toBe(f.execute.mock.calls[1][0]);
+    expect(f.store.getSnapshot().completed).toBe(2);
+    expect(f.data.size).toBe(0);
   });
   it('recovers an uncertain scan with the same key; mode changes only affect the next intention', async () => {
     const f = setup();
@@ -218,7 +283,8 @@ describe('shared store: confirmation and idempotent recovery', () => {
         }),
     );
     const result = f.store.mutate([command], 'Fait');
-    expect(f.store.getSnapshot().busy).toBe(true);
+    await settle();
+    expect(f.store.getSnapshot().writing).toBe(true);
     expect(f.store.getSnapshot().notice).toBe('');
     release({ revision: 2 });
     f.getSnapshot.mockResolvedValue(snapshot(2));
@@ -233,9 +299,10 @@ describe('shared store: confirmation and idempotent recovery', () => {
     f.execute.mockRejectedValueOnce(new BackendError('Interrupted', 'uncertain'));
     expect(await f.store.mutate([command], 'Fait')).toBe(false);
     expect(f.store.getSnapshot().notice).toBe('');
-    expect(f.store.writable).toBe(false);
     expect(await f.store.mutate([command], 'Autre')).toBe(false);
+    f.store.dispose();
     const restored = new SharedPantryStore(f.backend, 'u', 'r', f.journal, () => true);
+    expect(restored.getSnapshot().uncertain?.steps[0].command).toEqual(command);
     await restored.refresh();
     f.getSnapshot.mockResolvedValue(snapshot(2));
     expect(await restored.resume()).toBe(true);
@@ -247,7 +314,7 @@ describe('shared store: confirmation and idempotent recovery', () => {
     await f.store.refresh();
     f.getSnapshot.mockRejectedValueOnce(new Error('network'));
     expect(await f.store.mutate([command], 'Fait')).toBe(false);
-    expect(f.store.getSnapshot().pending).not.toBeNull();
+    expect(f.store.getSnapshot().uncertain).not.toBeNull();
     f.getSnapshot.mockResolvedValue(snapshot(2));
     expect(await f.store.resume()).toBe(true);
     expect(f.execute.mock.calls[1]).toEqual(f.execute.mock.calls[0]);
@@ -260,7 +327,7 @@ describe('shared store: confirmation and idempotent recovery', () => {
     expect(await f.store.mutate([command], 'Fait')).toBe(false);
     expect(f.store.getSnapshot().notice).toBe('');
     expect(f.store.getSnapshot().snapshot?.reserve.revision).toBe(1);
-    expect(f.store.getSnapshot().pending).not.toBeNull();
+    expect(f.store.getSnapshot().uncertain).not.toBeNull();
     f.getSnapshot.mockResolvedValue(snapshot(3));
     expect(await f.store.resume()).toBe(true);
     expect(f.execute.mock.calls[1]).toEqual(f.execute.mock.calls[0]);
@@ -279,7 +346,7 @@ describe('shared store: confirmation and idempotent recovery', () => {
     } as const;
     expect(await f.store.mutate([create, command], 'Produit enregistré.')).toBe(false);
     expect(f.store.getSnapshot().snapshot?.reserve.revision).toBe(2);
-    expect(f.store.getSnapshot().pending?.index).toBe(1);
+    expect(f.store.getSnapshot().queue[0].index).toBe(1);
     await f.store.resume();
     expect(f.execute.mock.calls.map((call) => call[2].action)).toEqual([
       'create_product',
@@ -366,12 +433,15 @@ describe('shared store: confirmation and idempotent recovery', () => {
     await f.store.refresh();
     f.execute.mockRejectedValueOnce(new Error('network'));
     await f.store.mutate([command], 'Fait');
+    expect(new SharedPantryStore(f.backend, 'u', 'r', f.journal).getSnapshot().queue).toHaveLength(
+      1,
+    );
     expect(
-      new SharedPantryStore(f.backend, 'other', 'r', f.journal).getSnapshot().pending,
-    ).toBeNull();
+      new SharedPantryStore(f.backend, 'other', 'r', f.journal).getSnapshot().queue,
+    ).toHaveLength(0);
     expect(
-      new SharedPantryStore(f.backend, 'u', 'other', f.journal).getSnapshot().pending,
-    ).toBeNull();
+      new SharedPantryStore(f.backend, 'u', 'other', f.journal).getSnapshot().queue,
+    ).toHaveLength(0);
   });
   it('does not publish a delayed private read after disposal', async () => {
     const f = setup();
@@ -407,7 +477,8 @@ describe('shared store: confirmation and idempotent recovery', () => {
   });
   it('removes private retry intents at sign-out without touching theme or sort', () => {
     const entries: Record<string, unknown> = {
-      [PENDING_PREFIX + 'u:r']: '{}',
+      [PENDING_PREFIX + 'u:r:x']: '{}',
+      [LEGACY_PENDING_PREFIX + 'u:r']: '{}',
       'app-reserve.language.v1': 'en',
       'app-reserve.theme.v1': 'dark',
       'app-reserve.sort.v1': 'recent',
@@ -416,14 +487,15 @@ describe('shared store: confirmation and idempotent recovery', () => {
       delete entries[key];
     };
     clearPrivateIntents(entries as unknown as Storage);
-    expect(entries[PENDING_PREFIX + 'u:r']).toBeUndefined();
+    expect(entries[PENDING_PREFIX + 'u:r:x']).toBeUndefined();
+    expect(entries[LEGACY_PENDING_PREFIX + 'u:r']).toBeUndefined();
     expect(entries['app-reserve.language.v1']).toBe('en');
     expect(entries['app-reserve.theme.v1']).toBe('dark');
     expect(entries['app-reserve.sort.v1']).toBe('recent');
   });
   it('blocks new writes with an unreadable retry journal, even after a successful refresh', async () => {
     const f = setup();
-    f.journal.setItem(`${PENDING_PREFIX}u:r`, 'broken');
+    f.journal.setItem(`${PENDING_PREFIX}u:r:x`, 'broken');
     const store = new SharedPantryStore(f.backend, 'u', 'r', f.journal, () => true);
     await store.refresh();
     expect(store.writable).toBe(false);
@@ -457,8 +529,275 @@ describe('shared store: confirmation and idempotent recovery', () => {
     await f.store.refresh();
     f.execute.mockRejectedValueOnce(new BackendError('Scan périmé', 'rejected', '40001'));
     expect(await f.store.mutate([command], 'Fait')).toBe(false);
-    expect(f.store.getSnapshot().pending).toBeNull();
+    expect(f.store.getSnapshot().queue).toEqual([]);
     expect(f.store.getSnapshot().error).toBe('Scan périmé');
     expect(f.store.getSnapshot().scanInvalidation).toBe('Scan périmé');
+  });
+});
+describe('grouped taps (P5), receipts and light polling', () => {
+  it('groups rapid taps into one stock_batch, never summed into the confirmed value', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 1)]));
+    await f.store.refresh();
+    f.execute.mockResolvedValue(moved(2, product('p', 7)));
+    for (let tap = 0; tap < 6; tap++) {
+      expect(f.store.changeStock({ id: 'p' }, 1)).toBe(true);
+      await vi.advanceTimersByTimeAsync(150);
+    }
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.store.getSnapshot().stock.p).toEqual({ delta: 6, uncertain: false });
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(1);
+    await vi.advanceTimersByTimeAsync(BATCH_QUIET_MS);
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.execute.mock.calls[0][2]).toEqual({
+      action: 'stock_batch',
+      payload: { deltas: [{ product_id: 'p', delta: 6 }] },
+    });
+    await settle();
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(7);
+    expect(f.store.getSnapshot().stock).toEqual({});
+    // Revision N+1 with its changes: applied, no second read.
+    expect(f.getSnapshot).toHaveBeenCalledOnce();
+    expect(f.store.getSnapshot().notice).toBe('');
+    expect(f.data.size).toBe(0);
+  });
+  it('sends at most 1.2 s after the first tap of a continuous series', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.execute.mockResolvedValue(moved(2, product('p', 4)));
+    for (let elapsed = 0; elapsed < BATCH_MAX_MS; elapsed += 300) {
+      f.store.changeStock({ id: 'p' }, 1);
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.execute.mock.calls[0][2].payload).toEqual({ deltas: [{ product_id: 'p', delta: 4 }] });
+  });
+  it('keeps taps made while a batch is on the network for the next batch', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    let release!: (value: MutationReceipt) => void;
+    f.execute.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    f.execute.mockResolvedValueOnce(moved(3, product('p', 5)));
+    f.store.changeStock({ id: 'p' }, 1);
+    f.store.changeStock({ id: 'p' }, 1);
+    await vi.advanceTimersByTimeAsync(BATCH_QUIET_MS);
+    expect(f.execute).toHaveBeenCalledOnce();
+    for (let tap = 0; tap < 3; tap++) f.store.changeStock({ id: 'p' }, 1);
+    expect(f.store.getSnapshot().stock.p.delta).toBe(5);
+    release(moved(2, product('p', 2)));
+    await settle();
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(2);
+    expect(f.store.getSnapshot().stock.p.delta).toBe(3);
+    await vi.advanceTimersByTimeAsync(BATCH_QUIET_MS);
+    expect(f.execute.mock.calls.map((call) => call[2].payload)).toEqual([
+      { deltas: [{ product_id: 'p', delta: 2 }] },
+      { deltas: [{ product_id: 'p', delta: 3 }] },
+    ]);
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(5);
+    expect(f.store.getSnapshot().stock).toEqual({});
+  });
+  it('refuses a tap below zero or above 9999 counting what is already pending', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 1), product('q', 9999)]));
+    await f.store.refresh();
+    expect(f.store.changeStock({ id: 'p' }, -1)).toBe(true);
+    expect(f.store.changeStock({ id: 'p' }, -1)).toBe(false);
+    expect(f.store.changeStock({ id: 'q' }, 1)).toBe(false);
+    // +1 then -1 before sending: nothing left to send.
+    expect(f.store.changeStock({ id: 'p' }, 1)).toBe(true);
+    expect(f.store.getSnapshot().queue).toEqual([]);
+    expect(f.data.size).toBe(0);
+  });
+  it('shows a refused batch as refused and returns to the confirmed value', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 2)]));
+    await f.store.refresh();
+    f.execute.mockRejectedValueOnce(refusal('stock_insufficient'));
+    f.store.changeStock({ id: 'p' }, -1);
+    expect(f.store.getSnapshot().stock.p.delta).toBe(-1);
+    await vi.advanceTimersByTimeAsync(BATCH_QUIET_MS);
+    await settle();
+    const view = f.store.getSnapshot();
+    expect(view.stock).toEqual({});
+    expect(view.refused.p).toBe('stock_insufficient');
+    expect(view.error).toBe('stock_insufficient');
+    expect(view.snapshot?.products[0].quantity).toBe(2);
+    expect(f.getSnapshot).toHaveBeenCalledTimes(2);
+    expect(f.data.size).toBe(0);
+    // The next tap on that row clears its refusal.
+    f.store.changeStock({ id: 'p' }, 1);
+    expect(f.store.getSnapshot().refused).toEqual({});
+  });
+  it('retries a refused multi-product batch product by product to isolate the refusal', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 1), product('q', 1)]));
+    await f.store.refresh();
+    f.execute
+      .mockRejectedValueOnce(refusal('stock_insufficient'))
+      .mockResolvedValueOnce(moved(2, product('p', 2)))
+      .mockRejectedValueOnce(refusal('stock_insufficient'));
+    f.store.changeStock({ id: 'p' }, 1);
+    f.store.changeStock({ id: 'q' }, -1);
+    await vi.advanceTimersByTimeAsync(BATCH_QUIET_MS);
+    await settle();
+    expect(f.execute.mock.calls.map((call) => call[2].payload)).toEqual([
+      {
+        deltas: [
+          { product_id: 'p', delta: 1 },
+          { product_id: 'q', delta: -1 },
+        ],
+      },
+      { deltas: [{ product_id: 'p', delta: 1 }] },
+      { deltas: [{ product_id: 'q', delta: -1 }] },
+    ]);
+    expect(new Set(f.execute.mock.calls.map((call) => call[0])).size).toBe(3);
+    expect(Object.keys(f.store.getSnapshot().refused)).toEqual(['q']);
+    expect(f.store.getSnapshot().queue).toEqual([]);
+  });
+  it('journals an unsent batch at each tap: it survives a reload and is sent once', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.store.changeStock({ id: 'p' }, 1);
+    f.store.changeStock({ id: 'p' }, 1);
+    f.store.dispose();
+    expect(f.execute).not.toHaveBeenCalled();
+    const [saved] = [...f.data.values()].map((raw) => JSON.parse(raw) as PendingIntent);
+    expect(saved).toMatchObject({ sent: false, batch: true });
+    f.execute.mockResolvedValue(moved(2, product('p', 2)));
+    const restored = new SharedPantryStore(f.backend, 'u', 'r', f.journal, () => true);
+    expect(restored.getSnapshot().uncertain).toBeNull();
+    await restored.refresh();
+    await vi.waitFor(() => expect(f.data.size).toBe(0));
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.execute.mock.calls[0][0]).toBe(saved.steps[0].id);
+    expect(f.execute.mock.calls[0][2].payload).toEqual({ deltas: [{ product_id: 'p', delta: 2 }] });
+  });
+  it('replays an uncertain batch after a reload with the same key, applied once', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.execute.mockRejectedValueOnce(new BackendError('Interrompu', 'uncertain'));
+    f.store.changeStock({ id: 'p' }, 1);
+    await vi.advanceTimersByTimeAsync(BATCH_QUIET_MS);
+    expect(f.store.getSnapshot().stock.p).toEqual({ delta: 1, uncertain: true });
+    // Stock taps stay accepted behind it (each one retries it); other actions wait.
+    f.execute.mockRejectedValue(new BackendError('Interrompu', 'uncertain'));
+    expect(f.store.changeStock({ id: 'p' }, 1)).toBe(true);
+    await settle();
+    expect(await f.store.addShopping('Sel', 1)).toBe(false);
+    f.store.dispose();
+    vi.useRealTimers();
+    const restored = new SharedPantryStore(f.backend, 'u', 'r', f.journal, () => true);
+    expect(restored.getSnapshot().queue.map((i) => i.sent)).toEqual([true, false]);
+    // The server had applied the first one: the replay returns its historical receipt.
+    const before = f.execute.mock.calls.length;
+    const [key, , original] = f.execute.mock.calls[0];
+    // Every attempt of that intention used the same key and parameters.
+    for (const call of f.execute.mock.calls) expect([call[0], call[2]]).toEqual([key, original]);
+    f.execute
+      .mockReset()
+      .mockResolvedValueOnce(moved(2, product('p', 1)))
+      .mockResolvedValueOnce(moved(3, product('p', 2)));
+    await restored.refresh();
+    await vi.waitFor(() => expect(f.data.size).toBe(0));
+    expect(before).toBeGreaterThanOrEqual(2);
+    const [replay, next] = f.execute.mock.calls;
+    expect([replay[0], replay[2]]).toEqual([key, original]);
+    expect(f.execute).toHaveBeenCalledTimes(2);
+    expect(next[0]).not.toBe(replay[0]);
+    expect(next[2].payload).toEqual({ deltas: [{ product_id: 'p', delta: 1 }] });
+    expect(restored.getSnapshot().snapshot?.products[0].quantity).toBe(2);
+  });
+  it('gives up intentions older than 7 days without sending them', async () => {
+    const f = setup();
+    const old: PendingIntent = {
+      version: 2,
+      id: 'old',
+      createdAt: Date.now() - INTENT_MAX_AGE_MS - 1000,
+      steps: [{ id: 'old', command }],
+      index: 0,
+      sent: true,
+      label: 'Fait',
+    };
+    f.journal.setItem(`${PENDING_PREFIX}u:r:old`, JSON.stringify(old));
+    const store = new SharedPantryStore(f.backend, 'u', 'r', f.journal, () => true);
+    await store.refresh();
+    await settle();
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.data.size).toBe(0);
+    expect(store.getSnapshot().error).toContain('7 jours');
+    expect(store.writable).toBe(true);
+  });
+  it('abandons an expired request without replaying it or marking a row refused', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.execute.mockRejectedValueOnce(new BackendError('Interrompu', 'uncertain'));
+    expect(await f.store.mutate([command], 'Fait')).toBe(false);
+    f.execute.mockRejectedValueOnce(
+      new BackendError(
+        'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.',
+        'rejected',
+        '22023',
+        'request_expired',
+      ),
+    );
+    expect(await f.store.resume()).toBe(false);
+    expect(f.execute).toHaveBeenCalledTimes(2);
+    expect(f.store.getSnapshot().queue).toEqual([]);
+    expect(f.store.getSnapshot().refused).toEqual({});
+    expect(f.store.getSnapshot().error).toContain('trop ancienne');
+    expect(f.data.size).toBe(0);
+  });
+  it('applies the receipt of revision N+1 and reads the snapshot after a gap', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.execute.mockResolvedValueOnce(moved(2, product('p', 1)));
+    expect(await f.store.mutate([command], 'Fait')).toBe(true);
+    expect(f.getSnapshot).toHaveBeenCalledOnce();
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(1);
+    // Another phone wrote revision 3: this receipt (4) does not follow 2.
+    f.execute.mockResolvedValueOnce(moved(4, product('p', 3)));
+    f.getSnapshot.mockResolvedValueOnce(snapshot(4, [product('p', 3)]));
+    expect(await f.store.mutate([command], 'Fait')).toBe(true);
+    expect(f.getSnapshot).toHaveBeenCalledTimes(2);
+    expect(f.store.getSnapshot().snapshot?.reserve.revision).toBe(4);
+  });
+  it('polls the revision alone and downloads the snapshot only when it moved', async () => {
+    const f = setup();
+    await f.store.refresh();
+    await f.store.poll();
+    await f.store.poll();
+    expect(f.getRevision).toHaveBeenCalledTimes(2);
+    expect(f.getSnapshot).toHaveBeenCalledOnce();
+    f.getRevision.mockResolvedValue(2);
+    f.getSnapshot.mockResolvedValue(snapshot(2));
+    await f.store.poll();
+    expect(f.getSnapshot).toHaveBeenCalledTimes(2);
+    expect(f.store.getSnapshot().snapshot?.reserve.revision).toBe(2);
+    // A lost answer right after a good one does not lock the app.
+    f.getRevision.mockRejectedValueOnce(new Error('network'));
+    await f.store.poll();
+    expect(f.store.getSnapshot().status).toBe('ready');
+    expect(f.store.writable).toBe(true);
+  });
+  it('rereads when the revision says the account lost access', async () => {
+    const f = setup();
+    await f.store.refresh();
+    f.getRevision.mockResolvedValue(null);
+    f.getSnapshot.mockResolvedValue(null);
+    await f.store.poll();
+    expect(f.store.getSnapshot().snapshot).toBeNull();
+    expect(f.store.writable).toBe(false);
+  });
+  it('does not send a tap whose journal entry cannot be written', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.journal.setItem = () => {
+      throw new Error('quota');
+    };
+    expect(f.store.changeStock({ id: 'p' }, 1)).toBe(false);
+    expect(f.store.getSnapshot().queue).toEqual([]);
+    expect(f.execute).not.toHaveBeenCalled();
   });
 });

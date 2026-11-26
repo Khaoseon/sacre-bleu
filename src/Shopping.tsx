@@ -27,7 +27,10 @@ export function Shopping({
   active,
   noticeBlocked,
   restore,
+  pendingRows = {},
 }: ShoppingActions & {
+  /** Rows whose last change is not confirmed yet: only they wait. */
+  pendingRows?: Record<string, true>;
   draft: string;
   setDraft: (value: string) => void;
   update: (id: string, patch: { quantity?: number; checked?: boolean }) => void;
@@ -211,12 +214,14 @@ export function Shopping({
       <section ref={listRef} className="shopping-list" aria-label={t('Liste de courses')}>
         {ordered.map((item) => {
           const product = state.products.find((p) => p.id === item.productId);
+          // A row whose change is not confirmed waits: its next value depends on that receipt.
+          const waiting = !!pendingRows[item.id];
           return (
             <ShoppingSwipeRow
               key={item.id}
               motionId={item.id}
               checked={item.checked}
-              locked={locked || removing}
+              locked={locked || removing || waiting}
               active={active}
               open={revealed === item.id}
               reveal={(open) => setRevealed(open ? item.id : null)}
@@ -226,13 +231,14 @@ export function Shopping({
               <article
                 className={`shopping-row essential-row ${item.checked ? 'checked' : ''}`}
                 key={item.id}
+                aria-busy={waiting || undefined}
               >
                 <button
                   className="shopping-check"
                   aria-label={`${item.checked ? t('Décocher') : t('Cocher')} ${item.name}`}
                   role="checkbox"
                   aria-checked={item.checked}
-                  disabled={locked || removing}
+                  disabled={locked || removing || waiting}
                   onClick={() => update(item.id, { checked: !item.checked })}
                 >
                   <span className="check-item" aria-hidden="true">
@@ -258,7 +264,7 @@ export function Shopping({
                       value={item.quantity}
                       zeroAllowed={false}
                       max={MAX_QUANTITY}
-                      locked={locked || removing}
+                      locked={locked || removing || waiting}
                       onChange={(delta) =>
                         update(item.id, {
                           quantity: Math.max(1, item.quantity + delta),
@@ -268,7 +274,7 @@ export function Shopping({
                     />
                     <button
                       className="icon-button"
-                      disabled={locked || removing}
+                      disabled={locked || removing || waiting}
                       aria-label={t('Supprimer {0} des courses', { 0: item.name })}
                       onClick={() => void deleteItem(item)}
                     >

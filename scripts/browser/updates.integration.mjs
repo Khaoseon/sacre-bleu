@@ -175,14 +175,14 @@ try {
   await page.getByRole('button', { name: 'Fermer', exact: true }).click();
 
   await page.evaluate(() => {
-    sessionStorage.setItem('app-reserve.pending.v1:test-only', 'fictif');
+    localStorage.setItem('app-reserve.pending.v2:test-only', 'fictif');
   });
   await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
   await banner
     .getByText('Terminez ou vérifiez la demande en attente avant d’actualiser.', { exact: true })
     .waitFor();
   await page.evaluate(() => {
-    sessionStorage.removeItem('app-reserve.pending.v1:test-only');
+    localStorage.removeItem('app-reserve.pending.v2:test-only');
   });
   const other = await context.newPage();
   await other.goto(origin);

@@ -183,7 +183,7 @@ export default function App({
   const [online] = useState(navigator.onLine);
   useUpdateBlocker(() => {
     const view = shared.store.getSnapshot();
-    if (scanInFlight.current || lookupInFlight.current || scanning || view.busy || view.pending)
+    if (scanInFlight.current || lookupInFlight.current || scanning || view.queue.length)
       return 'Terminez ou vérifiez l’opération en cours avant d’actualiser.';
     if (editor || detailId || deleting || replenishment)
       return 'Terminez ou fermez le formulaire ouvert avant d’actualiser.';
@@ -206,9 +206,7 @@ export default function App({
       (page === 'shopping' && !!shoppingName) ||
       !!deleting ||
       settings ||
-      scanning ||
-      !!shared.view.busy ||
-      !!shared.view.pending,
+      scanning,
   );
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -227,8 +225,7 @@ export default function App({
   const completion = useRef(shared.view.completed);
   useEffect(() => {
     const { view } = shared;
-    if (view.busy) setFeedback(null);
-    else if (view.error) setFeedback({ text: view.error, error: true });
+    if (view.error) setFeedback({ text: view.error, error: true });
     else if (view.notice && !(page === 'shopping' && view.notice === 'Article supprimé.'))
       setFeedback({ text: view.notice });
     else setFeedback(null);
@@ -254,14 +251,14 @@ export default function App({
       }
       if (view.completionLabel === 'Produit supprimé.') setDeleting(null);
     }
-  }, [shared.view.error, shared.view.notice, shared.view.completed, shared.view.busy]);
+  }, [shared.view.error, shared.view.notice, shared.view.completed]);
   useEffect(() => {
     // Restore the presentation latch before resolving an uncertain request, also after reload.
     const pendingProduct = shared.view.snapshot?.products.find(
-      (product) => product.id === shared.view.pending?.productId,
+      (product) => product.id === shared.view.uncertain?.productId,
     );
     if (pendingProduct?.barcode) recognition.hold(pendingProduct.barcode);
-  }, [shared.view.pending, recognition]);
+  }, [shared.view.uncertain, recognition]);
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [page]);
@@ -269,7 +266,7 @@ export default function App({
     return shared.store.addShopping(name, quantity, productId);
   }
   function change(p: Product, delta: 1 | -1) {
-    void shared.store.changeStock(p, delta);
+    shared.store.changeStock(p, delta);
   }
   async function scan(raw: string, repeat = false, fromCamera = false) {
     if (
@@ -354,25 +351,24 @@ export default function App({
   const low = suggestions(state);
   const remaining = state.shopping.filter((i) => !i.checked);
   const lastProduct = state.products.find((p) => p.id === shared.view.lastProductId);
-  const recovery = (shared.view.error || shared.view.pending || shared.view.status !== 'ready') && (
+  const uncertain = shared.view.uncertain;
+  const recovery = (shared.view.error || uncertain || shared.view.status !== 'ready') && (
     <div
       className={`sync-message ${shared.view.error ? 'sync-error' : ''}`}
       role={shared.view.error ? 'alert' : 'status'}
     >
       <span>
-        {shared.view.busy
-          ? t('Enregistrement en cours…')
-          : message(shared.view.error) ||
-            (shared.view.pending
-              ? t('Demande à vérifier')
-              : t('Dernier stock connu · actualisation nécessaire.'))}
+        {message(shared.view.error) ||
+          (uncertain
+            ? t('Demande à vérifier')
+            : t('Dernier stock connu · actualisation nécessaire.'))}
       </span>
       <button
         className="text-button"
-        disabled={shared.view.busy || (!online && !navigator.onLine)}
-        onClick={() => void (shared.view.pending ? shared.store.resume() : shared.store.refresh())}
+        disabled={shared.view.writing || (!online && !navigator.onLine)}
+        onClick={() => void (uncertain ? shared.store.resume() : shared.store.refresh())}
       >
-        {shared.view.pending ? t('Reprendre la demande') : t('Actualiser')}
+        {uncertain ? t('Reprendre la demande') : t('Actualiser')}
       </button>
     </div>
   );
@@ -410,6 +406,8 @@ export default function App({
           name={p.name}
           value={p.quantity}
           locked={locked}
+          pending={shared.view.stock[p.id]}
+          refused={!!shared.view.refused[p.id]}
           onChange={(delta) => change(p, delta)}
         />
       </article>
@@ -506,15 +504,15 @@ export default function App({
             <span
               className="local-button"
               data-state={
-                shared.view.busy ? 'busy' : shared.view.pending ? 'pending' : shared.view.status
+                uncertain ? 'pending' : shared.view.queue.length ? 'busy' : shared.view.status
               }
             >
               <span className="status-dot" />
               <span role="status">
-                {shared.view.busy
-                  ? t('Enregistrement…')
-                  : shared.view.pending
-                    ? t('Demande à vérifier')
+                {uncertain
+                  ? t('Demande à vérifier')
+                  : shared.view.queue.length
+                    ? t('Enregistrement…')
                     : shared.view.status === 'ready'
                       ? t('Synchronisé')
                       : shared.view.status === 'offline'
@@ -544,9 +542,7 @@ export default function App({
               )}
             </p>
           )}
-          {!shared.view.busy &&
-            (shared.view.error || shared.view.status !== 'ready' || shared.view.pending) &&
-            recovery}
+          {recovery}
           <div className="page-viewport">
             <div className="page-track" ref={swipeRef.trackRef}>
               <section
@@ -814,7 +810,7 @@ export default function App({
                           scanSummary(announcement.quantity, announcement.mode, announcement.stock)
                         : ''}
                     </p>
-                    {shared.view.busy && !scanning && scanPhase === 'done' && (
+                    {shared.view.scanPending && !scanning && scanPhase === 'done' && (
                       <p role="status">{t('Enregistrement en cours…')}</p>
                     )}
                     {feedback?.error && scanHeld && (
@@ -822,12 +818,13 @@ export default function App({
                         {message(feedback.text)}
                       </p>
                     )}
-                    <div className="scan-session-result" aria-busy={scanning || !!shared.view.busy}>
-                      {scanning ||
-                      (shared.view.busy && scanPhase !== 'done') ||
-                      shared.view.pending ? (
+                    <div
+                      className="scan-session-result"
+                      aria-busy={scanning || shared.view.scanPending}
+                    >
+                      {scanning || (shared.view.writing && scanPhase === 'pending') || uncertain ? (
                         <p role="status">
-                          {shared.view.pending && !shared.view.busy
+                          {uncertain && !shared.view.writing
                             ? t('Dernier stock connu · actualisation nécessaire.')
                             : scanning
                               ? t('Code détecté · enregistrement en cours…')
@@ -866,7 +863,7 @@ export default function App({
                                   value={lastScan.quantity}
                                   zeroAllowed={false}
                                   max={shared.view.scan?.limit ?? 0}
-                                  locked={locked}
+                                  locked={locked || shared.view.scanPending}
                                   increaseLabel={t('Augmenter la quantité du dernier scan')}
                                   decreaseLabel={t('Réduire la quantité du dernier scan')}
                                   onChange={adjustLastScan}
@@ -874,7 +871,7 @@ export default function App({
                                 <button
                                   className="text-button"
                                   aria-label={t('Annuler la dernière opération')}
-                                  disabled={locked}
+                                  disabled={locked || shared.view.scanPending}
                                   onClick={undoScan}
                                 >
                                   <Undo2 size={16} />
@@ -1004,6 +1001,7 @@ export default function App({
                   noticeBlocked={!!feedback?.error}
                   state={state}
                   locked={locked}
+                  pendingRows={shared.view.rows}
                   draft={shoppingName}
                   setDraft={setShoppingName}
                   add={addShoppingItem}
@@ -1015,7 +1013,7 @@ export default function App({
                     );
                     return restored === true
                       ? true
-                      : shared.store.getSnapshot().pending
+                      : shared.store.getSnapshot().uncertain
                         ? 'pending'
                         : false;
                   }}
@@ -1094,7 +1092,7 @@ export default function App({
           {feedback.error ? <CircleHelp size={18} /> : <Check size={18} />}
           <span>{message(feedback.text)}</span>
           {canUndo && !feedback.error && (
-            <button disabled={locked} onClick={undoScan}>
+            <button disabled={locked || shared.view.scanPending} onClick={undoScan}>
               {t('Annuler')}
             </button>
           )}
@@ -1138,6 +1136,8 @@ export default function App({
               name={detail.name}
               value={detail.quantity}
               locked={locked}
+              pending={shared.view.stock[detail.id]}
+              refused={!!shared.view.refused[detail.id]}
               onChange={(delta) => change(detail, delta)}
             />
             <div className="detail-actions">
@@ -1205,7 +1205,7 @@ export default function App({
           editor={editor}
           categories={state.categories}
           blocked={locked}
-          recovery={shared.view.error || shared.view.pending ? recovery : undefined}
+          recovery={shared.view.error || uncertain ? recovery : undefined}
           close={() => {
             cancelLookup();
             setEditor(null);
@@ -1292,7 +1292,7 @@ export default function App({
               {recovery || (
                 <button
                   className="text-button"
-                  disabled={shared.view.busy}
+                  disabled={shared.view.writing}
                   onClick={() => void shared.store.refresh()}
                 >
                   {t('Actualiser')}
