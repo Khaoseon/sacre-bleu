@@ -61,11 +61,20 @@ export default defineConfig(({ mode }) => {
           short_name: 'Sacré bleu',
           lang: 'fr',
           description: 'Votre réserve alimentaire, simplement.',
-          theme_color: '#284f40',
-          background_color: '#f7f8f4',
+          theme_color: '#fbf6ee',
+          background_color: '#fbf6ee',
           display: requestedDisplay,
           start_url: '/',
           scope: '/',
+          // Android long press on the icon (iOS ignores shortcuts).
+          shortcuts: [
+            { name: 'Liste de courses', short_name: 'Courses', url: '/?page=courses' },
+            {
+              name: 'Scanner en retrait',
+              short_name: 'Retrait',
+              url: '/?page=scanner&mode=remove',
+            },
+          ],
           icons: [
             { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

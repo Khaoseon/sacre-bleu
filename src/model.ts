@@ -561,6 +561,8 @@ export function findProductByBarcode(products: Product[], code: string): Product
   );
 }
 
+export const RELEASE_MS = 1000;
+export const RELEASE_MISSES = 3;
 /** One presentation, one intention. Timing alone never releases a code still being read. */
 export class ScanRecognition {
   private held = '';
@@ -570,17 +572,21 @@ export class ScanRecognition {
   private last = 0;
   private missingSince: number | null = null;
   private misses = 0;
+  /** Last frame where any valid code was read (held or not); unknown after a pause. */
+  private seen: number | null = null;
 
   suspend() {
     this.candidate = '';
     this.hits = 0;
     this.missingSince = null;
     this.misses = 0;
+    this.seen = null;
   }
 
-  hold(code: string) {
+  hold(code: string, now?: number) {
     this.held = barcodeIdentity(code);
     this.suspend();
+    if (now !== undefined) this.seen = now;
   }
 
   observe(code: string | null, now: number): string | null {
@@ -589,7 +595,11 @@ export class ScanRecognition {
       this.hits = 0;
       this.missingSince ??= now;
       this.misses++;
-      if (this.misses >= 5 && now - this.missingSince >= 1000) this.held = '';
+      // Released once the code has not been seen for 1 s, on at least 3 empty frames: a
+      // phone decoding slowly (a frame every 300 ms) still re-arms a package taken away
+      // 1.2 s. After a pause the absence is counted from the first empty frame only.
+      const since = this.seen ?? this.missingSince;
+      if (this.misses >= RELEASE_MISSES && now - since >= RELEASE_MS) this.held = '';
       return null;
     }
     if (!validCameraBarcode(code)) {
@@ -598,6 +608,7 @@ export class ScanRecognition {
     }
     this.missingSince = null;
     this.misses = 0;
+    this.seen = now;
     const identity = barcodeIdentity(code);
     if (identity === this.held) {
       this.candidate = '';
@@ -612,7 +623,7 @@ export class ScanRecognition {
     this.last = now;
     this.hits++;
     if (this.hits < 3 || now - this.first < 240) return null;
-    this.hold(code);
+    this.hold(code, now);
     return code;
   }
 }

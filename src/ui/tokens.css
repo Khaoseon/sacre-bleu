@@ -1,0 +1,231 @@
+/*
+ * Sacré bleu design tokens. Two palettes of the "Chaleureux" mood, each in light and dark:
+ * Terracotta (default) and Bleu (the blue of the logo). The scheme always follows the phone
+ * (prefers-color-scheme); the palette is chosen in Settings (html[data-palette]).
+ * Every text/background pair used by the components is at least 4.5:1 (checked by the
+ * browser suite `visual`). Components only use these roles, never raw colours.
+ */
+@font-face {
+  font-family: Fraunces;
+  src: url('../assets/fonts/Fraunces-400.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url('../assets/fonts/Manrope-400.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url('../assets/fonts/Manrope-600.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  /* Type: Manrope 400/600 for the interface, Fraunces 400 for titles. Only real weights. */
+  --font-body: Manrope, 'Segoe UI', system-ui, sans-serif;
+  --font-display: Fraunces, Georgia, serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-title: 1.75rem;
+  --text-hero: 2rem;
+  --leading: 1.45;
+  /* Space, radius, targets. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 30px;
+  --radius-pill: 999px;
+  --target: 44px;
+  --target-lg: 56px;
+  --nav-height: 76px;
+  --gutter: 16px;
+  /* Motion: read by ui/motion.ts at interaction boundaries. */
+  --sb-motion-press: 110ms;
+  --sb-motion-state: 180ms;
+  --sb-motion-reflow: 220ms;
+  --sb-motion-navigation: 260ms;
+  --sb-motion-sheet: 260ms;
+  --sb-motion-exit: 180ms;
+  --sb-motion-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --sb-motion-exit-ease: cubic-bezier(0.4, 0, 1, 1);
+  --sb-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Terracotta, light. */
+  --bg: #fbf6ee;
+  --surface: #fffdf9;
+  --surface-2: #f3eadb;
+  --line: #e6d9c4;
+  --line-strong: #b9a68c;
+  --ink: #3a2a1e;
+  --muted: #6b5644;
+  --accent: #a3452a;
+  --on-accent: #ffffff;
+  --add: #3c6838;
+  --on-add: #ffffff;
+  --add-soft: #e4efd9;
+  --remove: #a8322a;
+  --on-remove: #ffffff;
+  --remove-soft: #f8dcd5;
+  --wait: #f2c66d;
+  --on-wait: #3a2a1e;
+  --wait-soft: #fbebc4;
+  --cam: #2b221c;
+  --on-cam: #fff6e8;
+  --scrim: rgb(20 14 10 / 64%);
+  --overlay: rgb(31 24 19 / 44%);
+  --focus: #a3452a;
+  --shadow: 0 1px 2px rgb(58 42 30 / 8%), 0 8px 24px rgb(58 42 30 / 10%);
+  --t-fruits-legumes: #e4efd9;
+  --t-cremerie: #fbebc4;
+  --t-viandes-poissons: #f8dcd5;
+  --t-surgeles: #dcebf5;
+  --t-pain: #f6e6c8;
+  --t-feculents: #f6e6c8;
+  --t-legumineuses: #efe3d0;
+  --t-conserves: #f3dccf;
+  --t-sauces: #f7e2c4;
+  --t-epices: #e4efd9;
+  --t-petit-dejeuner: #eadbcb;
+  --t-patisserie: #f3eadb;
+  --t-sucre: #f5d9e0;
+  --t-aperitif: #fbebc4;
+  --t-boissons: #d9ecec;
+  --t-alcools: #f1d9dc;
+  --t-hygiene: #e3e6f3;
+  --t-entretien: #ddefe6;
+  --t-none: #efe7da;
+}
+
+/* Bleu, light: same warm paper, the navy and orange of the logo. */
+:root[data-palette='bleu'] {
+  --bg: #f7f4ee;
+  --surface: #fffdfa;
+  --surface-2: #ebe7df;
+  --line: #dcd6ca;
+  --line-strong: #a39d92;
+  --ink: #18263a;
+  --muted: #4f5d70;
+  --accent: #1b5a96;
+  --on-accent: #ffffff;
+  --wait: #f2b45c;
+  --on-wait: #18263a;
+  --wait-soft: #fbe7c6;
+  --cam: #0b1a2c;
+  --on-cam: #f2f6fb;
+  --scrim: rgb(8 20 36 / 64%);
+  --overlay: rgb(11 26 44 / 44%);
+  --focus: #1b5a96;
+  --shadow: 0 1px 2px rgb(24 38 58 / 8%), 0 8px 24px rgb(24 38 58 / 10%);
+  --t-surgeles: #dde8f4;
+  --t-boissons: #dbe8f2;
+  --t-hygiene: #e2e6f2;
+  --t-none: #e9e5dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1f1813;
+    --surface: #2a211a;
+    --surface-2: #352a21;
+    --line: #45372b;
+    --line-strong: #7a6650;
+    --ink: #f5ebdd;
+    --muted: #cdbba6;
+    --accent: #e98b67;
+    --on-accent: #1f1813;
+    --add: #8dbe84;
+    --on-add: #1f1813;
+    --add-soft: #2f3a27;
+    --remove: #f08a7e;
+    --on-remove: #1f1813;
+    --remove-soft: #45261f;
+    --wait: #f2c66d;
+    --on-wait: #1f1813;
+    --wait-soft: #3d3220;
+    --cam: #120e0b;
+    --scrim: rgb(10 7 5 / 66%);
+    --overlay: rgb(0 0 0 / 55%);
+    --focus: #e98b67;
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 35%);
+    --t-fruits-legumes: #2f3a27;
+    --t-cremerie: #3d3220;
+    --t-viandes-poissons: #45261f;
+    --t-surgeles: #22313b;
+    --t-pain: #3b3022;
+    --t-feculents: #3b3022;
+    --t-legumineuses: #3a3024;
+    --t-conserves: #402a20;
+    --t-sauces: #3d2f1f;
+    --t-epices: #2f3a27;
+    --t-petit-dejeuner: #382b22;
+    --t-patisserie: #352a21;
+    --t-sucre: #3d2830;
+    --t-aperitif: #3d3220;
+    --t-boissons: #213636;
+    --t-alcools: #3b2427;
+    --t-hygiene: #2a2d3b;
+    --t-entretien: #233a30;
+    --t-none: #352a21;
+  }
+  :root[data-palette='bleu'] {
+    --bg: #0f1928;
+    --surface: #162336;
+    --surface-2: #1e2e45;
+    --line: #2a3d58;
+    --line-strong: #5b7090;
+    --ink: #eef2f7;
+    --muted: #b3bfcf;
+    --accent: #8cbcef;
+    --on-accent: #0f1928;
+    --add: #8dbe84;
+    --on-add: #0f1928;
+    --add-soft: #22352a;
+    --remove: #f08a7e;
+    --on-remove: #0f1928;
+    --remove-soft: #3d2326;
+    --wait: #f2b45c;
+    --on-wait: #0f1928;
+    --wait-soft: #33291b;
+    --cam: #070e18;
+    --scrim: rgb(4 10 18 / 66%);
+    --overlay: rgb(0 0 0 / 55%);
+    --focus: #8cbcef;
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 35%);
+    --t-fruits-legumes: #22352a;
+    --t-cremerie: #33291b;
+    --t-viandes-poissons: #3d2326;
+    --t-surgeles: #1c3046;
+    --t-pain: #2e2a22;
+    --t-feculents: #2e2a22;
+    --t-legumineuses: #2d2a24;
+    --t-conserves: #362724;
+    --t-sauces: #33291f;
+    --t-epices: #22352a;
+    --t-petit-dejeuner: #2c2a28;
+    --t-patisserie: #1e2e45;
+    --t-sucre: #352531;
+    --t-aperitif: #33291b;
+    --t-boissons: #1b3340;
+    --t-alcools: #36232b;
+    --t-hygiene: #232c45;
+    --t-entretien: #1f3631;
+    --t-none: #1e2e45;
+  }
+}

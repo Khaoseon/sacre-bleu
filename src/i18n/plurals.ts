@@ -1,5 +1,13 @@
 /** Plural forms use Intl.PluralRules; both supported languages use one/other. */
 export const plurals = {
+  scans: {
+    fr: { one: '{0} scan', other: '{0} scans' },
+    en: { one: '{0} scan', other: '{0} scans' },
+  },
+  incomplete: {
+    fr: { one: '{0} produit à compléter', other: '{0} produits à compléter' },
+    en: { one: '{0} product to complete', other: '{0} products to complete' },
+  },
   packages: {
     fr: { one: '{0} emballage', other: '{0} emballages' },
     en: { one: '{0} package', other: '{0} packages' },

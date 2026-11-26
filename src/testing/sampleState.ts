@@ -31,7 +31,7 @@ export function sampleState(): State {
         quantity: 2,
         minimum: 3,
         category: category('feculents'),
-        barcode: '5011157880104',
+        barcode: '5011157880105',
         updatedAt: date,
       },
       {
@@ -42,7 +42,7 @@ export function sampleState(): State {
         unit: 'g',
         quantity: 4,
         category: category('conserves'),
-        barcode: '8005110170105',
+        barcode: '8005110170102',
         updatedAt: date,
       },
       {
@@ -54,7 +54,7 @@ export function sampleState(): State {
         quantity: 1,
         minimum: 3,
         category: category('legumineuses'),
-        barcode: '3083680000018',
+        barcode: '3083680000017',
         updatedAt: date,
       },
       {
@@ -65,7 +65,7 @@ export function sampleState(): State {
         unit: 'ml',
         quantity: 1,
         category: category('epices'),
-        barcode: '3265470001001',
+        barcode: '3265470001002',
         updatedAt: date,
       },
       {
@@ -87,7 +87,7 @@ export function sampleState(): State {
         quantity: 0,
         minimum: 2,
         category: category('conserves'),
-        barcode: '3019081234567',
+        barcode: '3019081234560',
         updatedAt: date,
       },
       {

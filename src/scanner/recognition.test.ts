@@ -75,6 +75,19 @@ describe('une présentation = une intention', () => {
     for (let time = 900; time <= 1950; time += 150) filter.observe(null, time);
     expect(present(filter, a, 2100).at(-1)).toBe(a);
   });
+  it('réarme après 1,2 s d’absence même à une image toutes les 300 ms (téléphone lent)', () => {
+    const filter = new ScanRecognition();
+    expect([0, 300, 600].map((t) => filter.observe(a, t)).at(-1)).toBe(a);
+    for (let time = 900; time <= 1950; time += 300) filter.observe(null, time);
+    expect([2100, 2400, 2700].map((t) => filter.observe(a, t)).at(-1)).toBe(a);
+  });
+  it('ne réarme pas un code maintenu malgré deux images manquées', () => {
+    const filter = new ScanRecognition();
+    present(filter);
+    filter.observe(null, 450);
+    filter.observe(null, 1600);
+    for (let time = 1750; time <= 4000; time += 150) expect(filter.observe(a, time)).toBeNull();
+  });
   it('une longue pause sans images, une erreur de format ou un changement de mode ne réarment pas', () => {
     const filter = new ScanRecognition();
     present(filter);

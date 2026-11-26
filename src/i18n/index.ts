@@ -104,6 +104,10 @@ export function message(value: DisplayMessage): string {
     );
   return t('Une erreur est survenue. Réessayez.');
 }
+/** A product's name, or « Sans nom » while a product to complete has none yet. */
+export function productName(product: { name: string }): string {
+  return product.name || t('Sans nom');
+}
 /** Display label of a category: the household's name, else the translated default label. */
 export function categoryLabel(category: Category | undefined): string {
   if (!category) return label('Sans catégorie');

@@ -1,7 +1,7 @@
 import { sampleState } from '../../src/testing/sampleState';
 import type { FixtureControls } from './memory-backend';
 import { mountFixtureApp } from './fixture-app';
-import '../../src/style.css';
+import '../../src/ui/app.css';
 
 // Entirely synthetic in-memory transport. Never initializes a Supabase client.
 const state = sampleState();

@@ -1,25 +1,19 @@
-// Blocking head script: migrate once before the first paint.
-// Keep this standalone resolver aligned with migrateTheme (parity tested).
+// Blocking head script: applies the palette before the first paint (aligned with
+// src/theme.ts, parity tested). Light or dark follows the phone through CSS.
 (() => {
-  const key = 'app-reserve.theme.v1';
-  let saved = null;
+  let palette = 'terracotta';
   try {
-    saved = localStorage.getItem(key);
+    if (localStorage.getItem('app-reserve.palette.v1') === 'bleu') palette = 'bleu';
   } catch {
     /* Storage is optional. */
   }
-  const theme = ['light', 'maison', 'maison-night'].includes(saved)
-    ? saved
-    : saved === 'dark' ||
-        saved === 'retro-petrol' ||
-        (saved === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
-      ? 'maison-night'
-      : 'light';
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme === 'maison-night' ? 'dark' : 'light';
-  try {
-    if (saved !== theme) localStorage.setItem(key, theme);
-  } catch {
-    /* React reuses the DOM choice if persistence fails. */
-  }
+  if (palette === 'bleu') document.documentElement.dataset.palette = 'bleu';
+  const colors = {
+    terracotta: { light: '#fbf6ee', dark: '#1f1813' },
+    bleu: { light: '#f7f4ee', dark: '#0f1928' },
+  }[palette];
+  for (const scheme of ['light', 'dark'])
+    document
+      .querySelector('meta[name="theme-color"][media*="' + scheme + '"]')
+      ?.setAttribute('content', colors[scheme]);
 })();

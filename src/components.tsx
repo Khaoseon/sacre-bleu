@@ -48,6 +48,8 @@ import { imageUrl, sourceUrl, type LookupResult, type ProductSuggestion } from '
 
 export type Editor = {
   product?: Product;
+  /** A new product from a search without result. */
+  name?: string;
   barcode?: string;
   fromScan?: boolean;
   mode?: 1 | -1;
@@ -263,10 +265,8 @@ export function Modal({
       void getComputedStyle(dialog, '::backdrop').opacity;
       dialog.dataset.presented = '';
     });
-    (
-      dialog.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="radio"])') ??
-      dialog.querySelector<HTMLElement>('h2')
-    )?.focus();
+    // Never a field: the keyboard only opens when the user touches one (A-2, SC-3).
+    dialog.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
     const viewport = window.visualViewport;
     const fit = () => {
       dialog.style.maxHeight = `${(viewport?.height ?? window.innerHeight) - 24}px`;
@@ -534,10 +534,9 @@ export function ProductForm({
             {t('Nom du produit')}{' '}
             <input
               name="name"
-              autoFocus
               required
               maxLength={120}
-              defaultValue={defaults?.name}
+              defaultValue={defaults?.name ?? editor.name}
               placeholder={t('Ex. Pois chiches')}
             />
           </label>

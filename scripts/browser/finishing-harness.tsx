@@ -8,7 +8,7 @@ import type { ReserveBackend, ReserveSnapshot } from '../../src/backend/contract
 import { useThemePreference } from '../../src/theme';
 import { useLanguage } from '../../src/i18n';
 import { AppUpdateHost } from '../../src/AppUpdates';
-import '../../src/style.css';
+import '../../src/ui/app.css';
 
 // Disposable presentation fixture. No Auth, provider, private data or remote backend.
 const snapshot: ReserveSnapshot = {

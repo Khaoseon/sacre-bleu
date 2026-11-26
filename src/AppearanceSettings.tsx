@@ -1,40 +1,39 @@
 import { t, message, label } from './i18n';
 import { LanguageSettings } from './LanguageSettings';
-
 import type { useThemePreference } from './theme';
-import { THEMES } from './theme';
-const descriptions = [
-  'Papier doux, bleu intemporel.',
-  'Vanille, pétrole et safran.',
-  'Encre profonde, lumière dorée.',
-] as const;
+import { PALETTES } from './theme';
+
 export type ThemeController = ReturnType<typeof useThemePreference>;
+/** Language and palette. Light or dark follows the phone and is not a setting. */
 export function AppearanceSettings({ theme }: { theme: ThemeController }) {
   return (
     <>
       <LanguageSettings />
       <fieldset className="theme-settings">
-        <legend>{t('Apparence')}</legend>
+        <legend>{t('Couleurs')}</legend>
         <div className="theme-options">
-          {THEMES.map(([value, themeLabel], index) => (
+          {PALETTES.map(([value, name, description]) => (
             <label key={value}>
               <input
                 type="radio"
-                name="theme"
+                name="palette"
                 value={value}
                 checked={theme.preference === value}
                 onChange={() => theme.chooseTheme(value)}
               />
-              <span>
-                <i className={`theme-swatch swatch-${value}`} aria-hidden="true" />
-                <b>
-                  {label(themeLabel)}
-                  <small>{t(descriptions[index])}</small>
-                </b>
+              <span className="palette-swatch" data-swatch={value} aria-hidden="true">
+                <i />
+                <i />
+                <i />
               </span>
+              <b>
+                {label(name)}
+                <small>{t(description)}</small>
+              </b>
             </label>
           ))}
         </div>
+        <p className="form-note">{t('Clair ou sombre suit le réglage du téléphone.')}</p>
         {theme.error && (
           <p role="alert" className="form-error">
             {message(theme.error)}

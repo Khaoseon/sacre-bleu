@@ -1059,6 +1059,29 @@ export class SharedPantryStore {
       productId: payload.product_id,
     });
   }
+  /** Light household photo alone (the completion sheet), without touching the other fields. */
+  async savePhoto(
+    product: Pick<Product, 'id' | 'privatePhotoPath' | 'privatePhotoVersion'>,
+    data: string,
+  ) {
+    if (!this.writable) return false;
+    const hash = await stagePhoto(this.userId, this.reserveId, data);
+    return this.mutate(
+      [
+        {
+          action: 'photo',
+          payload: {
+            product_id: product.id,
+            expected_path: product.privatePhotoPath ?? null,
+            expected_version: product.privatePhotoVersion ?? 0,
+            hash,
+          },
+        },
+      ],
+      'Photo enregistrée.',
+      { productId: product.id },
+    );
+  }
   /** « C'est un produit que j'ai déjà » : the incomplete product joins an existing one. */
   mergeProduct(productId: string, intoId: string): Promise<boolean> {
     return this.mutate(

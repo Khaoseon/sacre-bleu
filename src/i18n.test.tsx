@@ -6,17 +6,11 @@ import { readFileSync } from 'node:fs';
 import App from './App';
 import { ProductForm, Quantity, packageLabel } from './components';
 import { AppearanceSettings } from './AppearanceSettings';
-import { CameraScanner } from './CameraScanner';
+import { ScannerScreen } from './screens/ScannerScreen';
+import { ScanSession } from './scanner/session';
 import { LookupIndicator } from './LookupIndicator';
 import { BackendError, backendError, authMessage } from './backend/errors';
-import {
-  defaultCategories,
-  units,
-  ScanRecognition,
-  saveProduct,
-  type State,
-  type Product,
-} from './model';
+import { defaultCategories, units, saveProduct, type State, type Product } from './model';
 const taxonomy = defaultCategories();
 const starches = taxonomy.find((c) => c.key === 'feculents')!;
 import { catalog } from './i18n/catalog';
@@ -48,7 +42,7 @@ afterEach(() => {
   memory.clear();
   choose('fr');
 });
-const theme = { preference: 'light' as const, chooseTheme: () => {}, error: '' };
+const theme = { preference: 'terracotta' as const, chooseTheme: () => {}, error: '' };
 const product: Product = {
   id: 'p',
   name: 'Paramètres',
@@ -203,14 +197,38 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
     const settings = renderToStaticMarkup(<AppearanceSettings theme={theme} />);
     expect(settings).toContain('Français');
     expect(settings).toContain('English');
-    expect(settings).toContain(language === 'en' ? 'Light sage' : 'Sauge clair');
+    expect(settings).toContain('Terracotta');
+    expect(settings).toContain(language === 'en' ? 'Blue' : 'Bleu');
+    const store = new SharedPantryStore(
+      { getSnapshot: async () => null } as unknown as ReserveBackend,
+      'u',
+      'r',
+      { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      () => true,
+    );
+    const session = new ScanSession({ store, storage: { getItem: () => null, setItem: () => {} } });
     const scanner = renderToStaticMarkup(
-      <CameraScanner recognition={new ScanRecognition()} paused={false} onCode={() => {}} />,
+      <ScannerScreen
+        session={session}
+        view={store.getSnapshot()}
+        state={{
+          version: 1,
+          revision: 0,
+          sort: 'name',
+          categories: [],
+          products: [],
+          shopping: [],
+        }}
+        pill={null}
+        openIncomplete={() => {}}
+      />,
     );
     expect(scanner).toContain(
       language === 'en' ? 'Rear camera preview' : 'Aperçu de la caméra arrière',
     );
-    expect(scanner).toContain(language === 'en' ? 'Enable camera' : 'Activer la caméra');
+    expect(scanner).toContain(language === 'en' ? '0 scans' : '0 scan');
+    expect(scanner).toContain(language === 'en' ? 'Remove' : 'Retrait');
+    session.dispose();
     expect(renderToStaticMarkup(<LookupIndicator />)).toContain(
       language === 'en' ? 'OFF · lookup not configured' : 'OFF · recherche non configurée',
     );
@@ -243,8 +261,10 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
     const html = renderToStaticMarkup(
       <App theme={theme} shared={{ store, view: store.getSnapshot() }} />,
     );
-    expect(html).toContain('Ma réserve');
-    expect(html).toContain(language === 'en' ? 'Your stock' : 'Votre stock');
+    expect(html).toContain(language === 'en' ? 'Shopping' : 'Courses');
+    expect(html).toContain(
+      language === 'en' ? 'Rear camera preview' : 'Aperçu de la caméra arrière',
+    );
     expect(html).toContain(language === 'en' ? 'Search for a product' : 'Rechercher un produit');
     const state: State = {
       version: 1,
@@ -270,7 +290,7 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
   });
 });
 
-it('updates authenticated saving/synchronized feedback and preserves the pending intention', async () => {
+it('shows no success before the receipt and preserves the pending intention across languages', async () => {
   const snapshot: ReserveSnapshot = {
     reserve: {
       id: 'r',
@@ -316,15 +336,14 @@ it('updates authenticated saving/synchronized feedback and preserves the pending
   choose('en');
   const render = () =>
     renderToStaticMarkup(<App theme={theme} shared={{ store, view: store.getSnapshot() }} />);
-  expect(render()).toContain('<span role="status">Saving…</span>');
-  expect(render()).not.toContain('Enregistrement…');
+  expect(render()).not.toContain('One package added');
+  expect(render()).not.toContain('Synchronized');
   expect([...journal]).toEqual(before);
   snapshot.reserve.revision = 2;
   finish({ revision: 2 });
   await saving;
-  expect(render()).toContain('<span role="status">Synchronized</span>');
   choose('fr');
-  expect(render()).toContain('<span role="status">Synchronisé</span>');
+  expect(render()).not.toContain('Synchronisé');
   expect(store.getSnapshot().completed).toBe(1);
   expect(journal.size).toBe(0);
   store.dispose();

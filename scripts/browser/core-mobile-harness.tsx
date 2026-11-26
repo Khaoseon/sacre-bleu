@@ -1,6 +1,6 @@
 import { sampleState } from '../../src/testing/sampleState';
 import { mountFixtureApp } from './fixture-app';
-import '../../src/style.css';
+import '../../src/ui/app.css';
 
 // Synthetic, disposable local test state; no service or private data.
 const state = sampleState();

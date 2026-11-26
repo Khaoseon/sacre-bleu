@@ -17,7 +17,7 @@ export async function mountFixtureApp(
   function Harness() {
     const preference = useThemePreference();
     const theme = options.fixedTheme
-      ? { preference: 'light' as const, chooseTheme: () => {}, error: '' }
+      ? { preference: 'terracotta' as const, chooseTheme: () => {}, error: '' }
       : preference;
     const view = useSyncExternalStore(fixture.store.subscribe, fixture.store.getSnapshot);
     return (
