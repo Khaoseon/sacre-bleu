@@ -203,6 +203,20 @@ try {
   assert.equal(done.category?.key, 'feculents');
   log('completion sheet: category by icon, threshold by stepper, no focus on open');
 
+  // « C'est un produit que j'ai déjà »: the set-aside code joins an existing product.
+  const tomatoes = await stock('tomates');
+  await page.locator('.incomplete-item').filter({ hasText: '3270190008217' }).click();
+  await sheet.getByRole('button', { name: 'C’est un produit que j’ai déjà' }).click();
+  await page.locator('dialog[open] .merge-item').filter({ hasText: 'Tomates pelées' }).click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  const merged = await state();
+  assert(!merged.products.some((p) => p.incompleteSince));
+  const target = merged.products.find((p) => p.id === 'tomates');
+  assert.equal(target.barcode, '3270190008217');
+  assert.equal(target.quantity, tomatoes);
+  assert.equal(await page.locator('.incomplete-box').count(), 0);
+  log('merge: the new code moved to « Tomates pelées », the box is empty');
+
   // activeElement was never a text field during the session (the name was typed afterwards).
   const focus = await page.evaluate(() => window.textFocus);
   assert.deepEqual(focus.slice(0, -1), [], 'no text field focused during the session');
