@@ -1,5 +1,13 @@
 @AGENTS.md
 
+## Garde-fous (valables quoi que l'on restructure)
+
+- **Données** : jamais de succès affiché avant l'écriture confirmée par le serveur (une écriture en attente ou incertaine se montre comme telle) ; quantités entières, jamais négatives ; RLS et RPC autorisées comme seul chemin d'écriture partagé ; `src/backend/database.generated.ts` ne se modifie jamais à la main (`npm run db:types`).
+- **Hébergé** : aucun push, aucun déploiement, aucune commande contre le projet Supabase hébergé sans demande explicite du propriétaire dans le chat.
+- **Dépôt public** : aucun secret ni aucune donnée réelle (produits, comptes, sauvegardes, captures de la vraie réserve) dans Git.
+- **Sauvegarde** : l'outillage de sauvegarde et de restauration (`backup:*`, `backup:restore:local`, `config/cloud*`, `scripts/backend/cloud-*.sql`) reste jusqu'à la bascule en production.
+- Avant tout choix qui supprimerait des données réelles ou ne pourrait pas être défait : demander au propriétaire.
+
 ## Verification
 
 - A Stop hook (`.claude/settings.json`) runs `npm run typecheck` and `npm test` (about 3 s) and blocks the end of a turn while either fails.

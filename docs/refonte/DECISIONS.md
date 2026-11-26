@@ -2,7 +2,7 @@
 
 Décisions prises par le propriétaire, à respecter dans chaque phase. Une décision ne change qu'avec son accord explicite ; consigner alors la nouvelle version ici, datée. Les identifiants (P1, HS-4…) renvoient à [AUDIT.md](AUDIT.md).
 
-Dernière mise à jour : 26 novembre 2026 (phase 3a : arbitrages de la phase 2 et nouvel ordre des phases).
+Dernière mise à jour : 26 novembre 2026 (phase 3b : maquette, palettes, scanner, recette sur téléphone).
 
 ## Usage et comptes
 
@@ -13,6 +13,11 @@ Dernière mise à jour : 26 novembre 2026 (phase 3a : arbitrages de la phase 2 e
 
 - **Session continue** avec une bascule **Ajout / Retrait** persistante (P1). Chaque lecture agit tout de suite ; la caméra ne se met plus en pause entre deux produits.
 - **Produits inconnus dans une boîte « À compléter »** (P14) : le scan n'ouvre jamais de formulaire ni de clavier ; la fiche se complète plus tard.
+- Phase 3b (26 novembre 2026) :
+  - **toast par-dessus la caméra**, plus un **compteur de session** discret qui ouvre le récapitulatif de la session ;
+  - **scans répétés regroupés en ×N** : le même produit présenté de nouveau ajuste le scan précédent au lieu d'en créer un autre ; « Annuler » annule le groupe ;
+  - en mode **Retrait**, un code inconnu est **ignoré** avec un message et un bouton pour l'envoyer dans « À compléter » (stock 0) ; en Ajout, il y entre avec un stock de 1 ;
+  - la caméra **redémarre seule** au retour sur le scanner quand l'autorisation est déjà accordée.
 
 ## Liste de courses
 
@@ -57,7 +62,14 @@ Dernière mise à jour : 26 novembre 2026 (phase 3a : arbitrages de la phase 2 e
 
 ## Recette sur téléphone
 
-- La recette sur l'iPhone passera **plus tard** par un **déploiement de prévisualisation** branché sur un **projet Supabase de recette distinct**, que le propriétaire créera lui-même. **Jamais sur la production.**
+- Phase 3b (26 novembre 2026, remplace la décision précédente) : la recette se fait avec **`phone:serve` en réseau local**, branché sur la **pile Supabase locale**, certificat de confiance installé sur l'iPhone ([RECETTE.md](RECETTE.md)). Un **projet Supabase de recette** distinct ne sera créé (par le propriétaire) que si un besoin apparaît. **Jamais sur la production.**
+
+## Interface (phase 3b, 26 novembre 2026)
+
+- **Maquette « Chaleureux » retenue.** Les propositions de [PRODUIT.md](PRODUIT.md) marquées 3b sont validées.
+- **Deux palettes** dans cette ambiance : **Terracotta** (celle de la maquette, par défaut) et **Bleu**, accordée au bleu du logo. Chacune existe en clair et en sombre et **suit le réglage du téléphone**. La palette se choisit dans Réglages ; les trois thèmes nommés (Sauge, Maison, Nuit) disparaissent.
+- **Le balayage entre pages est supprimé** ; les onglets suffisent.
+- **Auteur des lignes manuelles** : colonne `shopping_items.created_by` ajoutée dès la phase 3b ; l'initiale s'affichera en phase 4.
 
 ## Arbitrage des propositions de la phase 2 (26 novembre 2026)
 
