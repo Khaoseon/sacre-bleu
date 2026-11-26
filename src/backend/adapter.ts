@@ -1,4 +1,5 @@
 import type { Client } from './client';
+import { SESSION_REQUIRED } from './sessionFetch';
 import type { Database, Json } from './database.generated';
 import type { MutationReceipt, ReserveBackend, ReserveSnapshot } from './contracts';
 import { backendError, BackendError } from './errors';
@@ -31,16 +32,15 @@ export class SupabaseBackend implements ReserveBackend {
     write = true,
   ): Promise<Json> {
     try {
-      const signal = AbortSignal.timeout(10000);
-      const { data: sessionData, error: sessionError } = await this.client.auth.getSession();
-      if (signal.aborted || sessionError || !sessionData.session)
+      const { data, error, status } = await this.client
+        .rpc(name, args as never)
+        .abortSignal(AbortSignal.timeout(10000));
+      // Stopped before sending by the client's fetch: nothing reached the server.
+      if (error?.message.startsWith(`${SESSION_REQUIRED}:`))
         throw new BackendError(
           'Reconnexion au compte en cours. La copie reste en lecture seule.',
           'unavailable',
         );
-      const { data, error, status } = await this.client
-        .rpc(name, args as never)
-        .abortSignal(signal);
       if (error) throw backendError(error, write && (status === 0 || status >= 500));
       return data;
     } catch (error) {
@@ -140,6 +140,13 @@ export class SupabaseBackend implements ReserveBackend {
         'unavailable',
       );
     return data as unknown as ReserveSnapshot;
+  }
+  async getRevision(reserveId: string): Promise<number | null> {
+    const data = await this.rpc('get_reserve_revision', { p_reserve_id: reserveId }, false);
+    if (data === null) return null;
+    if (typeof data !== 'number' || !Number.isSafeInteger(data) || data < 0)
+      throw new BackendError('Réponse serveur illisible.', 'unavailable');
+    return data;
   }
   async execute(
     requestId: string,

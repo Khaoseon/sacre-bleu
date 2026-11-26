@@ -125,6 +125,8 @@ export function snapshotFromState(state: State, stamp = '2026-10-30T12:00:00Z'):
 export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
   let snapshot = structuredClone(initial);
   const receipts = new Map<string, { params: string; receipt: MutationReceipt }>();
+  // Receipts purged after 30 days leave a tombstone: replaying their key is refused.
+  const tombstones = new Set<string>();
   let scans = new Map<string, ScanRecord>();
 
   const product = (id: unknown) => {
@@ -689,6 +691,12 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
       );
       return copy;
     },
+    /** Same as get_reserve_revision for a member. */
+    revision: () => snapshot.reserve.revision,
+    /** Simulates the 30-day purge of one receipt (private.finish_request). */
+    expire(requestId: string) {
+      if (receipts.delete(requestId)) tombstones.add(requestId);
+    },
     execute(requestId: string, command: ReserveCommand): MutationReceipt {
       const { data: _bytes, ...payload } = command.payload as Record<string, unknown>;
       const params = JSON.stringify({ action: command.action, payload });
@@ -697,6 +705,7 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         if (cached.params !== params) throw refusal('22023', 'idempotency_key_reused');
         return structuredClone(cached.receipt);
       }
+      if (tombstones.has(requestId)) throw refusal('22023', 'request_expired');
       // Transactional: a refused command leaves the reserve untouched.
       const previous = structuredClone(snapshot);
       const previousScans = structuredClone(scans);
@@ -729,6 +738,9 @@ export function memoryReserve(initial: State) {
   let online = true;
   let failure: Failure = 'none';
   let gate: (() => void) | null = null;
+  let latency = 0;
+  const requests: { id: string; action: string; payload: unknown; at: number }[] = [];
+  const delay = () => new Promise((resolve) => setTimeout(resolve, latency));
 
   const backend = {
     createReserve: async () => {
@@ -736,9 +748,22 @@ export function memoryReserve(initial: State) {
     },
     getSnapshot: async () => {
       if (!online) throw new BackendError('Hors ligne.', 'unavailable');
+      await delay();
       return rules.snapshot();
     },
+    getRevision: async () => {
+      if (!online) throw new BackendError('Hors ligne.', 'unavailable');
+      await delay();
+      return rules.revision();
+    },
     execute: async (requestId, _reserve, command) => {
+      requests.push({
+        id: requestId,
+        action: command.action,
+        payload: command.payload,
+        at: Date.now(),
+      });
+      await delay();
       if (gate)
         await new Promise<void>((resolve) => {
           gate = resolve;
@@ -749,9 +774,17 @@ export function memoryReserve(initial: State) {
     },
   } satisfies ReserveBackend;
 
-  const store = new SharedPantryStore(backend, 'tester', RESERVE, sessionStorage, () => online);
+  const store = new SharedPantryStore(backend, 'tester', RESERVE, localStorage, () => online);
   const controls = {
     store,
+    /** Every mutate_reserve call received, in order (retries included). */
+    requests,
+    /** Simulated network latency before each RPC, in milliseconds. */
+    latency: (ms: number) => {
+      latency = ms;
+    },
+    /** Executes a command as the other member, outside this page's store. */
+    remote: (command: ReserveCommand) => rules.execute(crypto.randomUUID(), command),
     /** Next mutations fail with this kind until reset to 'none'. */
     fail: (kind: Failure) => {
       failure = kind;

@@ -27,6 +27,8 @@ describe('mutate_reserve contract — in-memory backend', () => {
           {
             execute: async (requestId, command) => rules.execute(requestId, command),
             snapshot: async () => rules.snapshot(),
+            revision: async () => rules.revision(),
+            expire: async (requestId) => rules.expire(requestId),
           },
           normalize,
         ),

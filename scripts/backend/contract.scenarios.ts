@@ -4,6 +4,7 @@
 // A rule changed on one side only makes one of the two runs fail.
 import { expect } from 'vitest';
 import type { MutationReceipt, ReserveCommand, ReserveSnapshot } from '../../src/backend/contracts';
+import { applyReceipt, patchable } from '../../src/backend/receipts';
 
 export interface Refusal {
   /** SQLSTATE class (40001 for conflicts). */
@@ -14,6 +15,10 @@ export interface Refusal {
 export interface Backend {
   execute(requestId: string, command: ReserveCommand): Promise<MutationReceipt>;
   snapshot(): Promise<ReserveSnapshot>;
+  /** get_reserve_revision. */
+  revision(): Promise<number | null>;
+  /** Purges one receipt as the 30-day retention would, leaving its tombstone. */
+  expire(requestId: string): Promise<void>;
 }
 export interface Context {
   /** Stable random UUID for a symbolic name, within one scenario. */
@@ -24,6 +29,8 @@ export interface Context {
   category(key: string): Promise<string>;
   stock(product: string): Promise<number>;
   mark(product: string): Promise<ReserveSnapshot['marks'][number] | undefined>;
+  revision(): Promise<number | null>;
+  expire(request: string): Promise<void>;
 }
 
 export function context(backend: Backend, normalize: (error: unknown) => Refusal): Context {
@@ -61,10 +68,19 @@ export function context(backend: Backend, normalize: (error: unknown) => Refusal
     async mark(product) {
       return (await backend.snapshot()).marks.find((m) => m.product_id === id(product));
     },
+    revision: () => backend.revision(),
+    expire: (request) => backend.expire(id(request)),
   };
 }
 
 const sorted = (values: string[]) => [...values].sort();
+/** Snapshot content without the orders a patched snapshot may not reproduce (DB collation). */
+const content = (snapshot: ReserveSnapshot) => ({
+  ...snapshot,
+  reserve: { ...snapshot.reserve, updated_at: '' },
+  products: [...snapshot.products].sort((a, b) => (a.id < b.id ? -1 : 1)),
+  shopping: [...snapshot.shopping].sort((a, b) => (a.id < b.id ? -1 : 1)),
+});
 
 export const scenarios: Record<string, (c: Context) => Promise<void>> = {
   async 'catalogue fields, categories and coded refusals'(c) {
@@ -322,6 +338,61 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
     const cleared = await c.run('clear_checked', {});
     expect(cleared.changes?.removed.shopping).toEqual([free.shopping_id]);
     expect((await c.state()).shopping).toEqual([]);
+  },
+
+  async 'a receipt turns snapshot N into snapshot N+1; the revision alone matches'(c) {
+    const fruits = await c.category('fruits-legumes');
+    const writes: [string, (ids: Record<string, string>) => object][] = [
+      ['create_product', () => ({ id: c.id('pomme'), name: 'Pomme', minimum: 3, target: 6 })],
+      ['create_product', () => ({ id: c.id('poire'), name: 'Poire', initial_quantity: 4 })],
+      ['mark_shopping', () => ({ product_id: c.id('pomme'), checked: true })],
+      ['add_shopping', () => ({ name: 'Citrons', quantity: 2, category_id: fruits })],
+      ['add_shopping', () => ({ product_id: c.id('poire'), quantity: 1 })],
+      [
+        'stock_batch',
+        () => ({
+          deltas: [
+            { product_id: c.id('pomme'), delta: 3 },
+            { product_id: c.id('poire'), delta: -1 },
+          ],
+        }),
+      ],
+      [
+        'update_product',
+        () => ({ product_id: c.id('poire'), name: 'Poires', category_id: fruits }),
+      ],
+      ['create_category', () => ({ id: c.id('bocaux'), name: 'Bocaux', icon: 'package' })],
+      ['update_category', () => ({ category_id: c.id('bocaux'), name: 'Conserves maison' })],
+      ['delete_category', () => ({ category_id: fruits, replacement_id: c.id('bocaux') })],
+      ['delete_product', () => ({ product_id: c.id('poire') })],
+      ['clear_checked', () => ({})],
+    ];
+    for (const [action, payload] of writes) {
+      const before = await c.state();
+      const receipt = await c.run(action, payload({}));
+      const after = await c.state();
+      expect(patchable(before, receipt), action).toBe(true);
+      expect(content(applyReceipt(before, receipt)), action).toEqual(content(after));
+      expect(await c.revision(), action).toBe(after.reserve.revision);
+    }
+  },
+
+  async 'an expired request is refused, never applied a second time'(c) {
+    await c.run('create_product', { id: c.id('sel'), name: 'Sel', initial_quantity: 1 });
+    const first = await c.run(
+      'stock_batch',
+      { deltas: [{ product_id: c.id('sel'), delta: 2 }] },
+      'tap',
+    );
+    expect(
+      await c.run('stock_batch', { deltas: [{ product_id: c.id('sel'), delta: 2 }] }, 'tap'),
+    ).toEqual(first);
+    await c.expire('tap');
+    expect(
+      await c.refuse('stock_batch', { deltas: [{ product_id: c.id('sel'), delta: 2 }] }, 'tap'),
+    ).toEqual({ code: '22023', reason: 'request_expired' });
+    expect(await c.stock('sel')).toBe(3);
+    expect(await c.revision()).toBe(first.revision);
   },
 
   async 'categories: create, rename, reorder and delete with replacement'(c) {

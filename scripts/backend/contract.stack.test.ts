@@ -80,6 +80,21 @@ describe('mutate_reserve contract — local SQL', () => {
                   await client.query('select public.get_reserve_snapshot($1) as result', [reserve])
                 ).rows[0].result as ReserveSnapshot;
               },
+              async revision() {
+                const value = (
+                  await client.query('select public.get_reserve_revision($1) as result', [reserve])
+                ).rows[0].result;
+                return value === null ? null : Number(value);
+              },
+              async expire(requestId) {
+                // What private.finish_request does to a receipt older than 30 days.
+                await admin.query(
+                  `with old as (delete from private.requests where actor_id = $1 and request_id = $2
+                     returning actor_id, request_id)
+                   insert into private.request_tombstones(actor_id, request_id) select * from old`,
+                  [user, requestId],
+                );
+              },
             },
             normalize,
           ),

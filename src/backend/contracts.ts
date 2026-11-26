@@ -132,10 +132,13 @@ export interface ReserveBackend {
     name: string,
   ): Promise<{ reserve_id: UUID; revision: number }>;
   getSnapshot(reserveId: UUID): Promise<ReserveSnapshot | null>;
+  /** The revision alone, for light polling; null when the caller is not a member. */
+  getRevision(reserveId: UUID): Promise<number | null>;
   execute(requestId: RequestId, reserveId: UUID, command: ReserveCommand): Promise<MutationReceipt>;
 }
 export const backendRpcNames = {
   createReserve: 'create_reserve',
   getSnapshot: 'get_reserve_snapshot',
+  getRevision: 'get_reserve_revision',
   execute: 'mutate_reserve',
 } as const satisfies Record<keyof ReserveBackend, keyof Database['public']['Functions']>;

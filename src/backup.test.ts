@@ -7,6 +7,8 @@ import type { ReserveBackend } from './backend/contracts';
 import { BackendError } from './backend/errors';
 import { SupabaseBackend } from './backend/adapter';
 import type { Client } from './backend/client';
+import { sessionGuardedFetch } from './backend/sessionFetch';
+import { createClient } from '@supabase/supabase-js';
 
 const id = '00000000-0000-0000-0000-000000000101';
 const item = '00000000-0000-0000-0000-000000000102';
@@ -267,14 +269,21 @@ describe('private offline copy', () => {
     },
   );
   it('never sends an anonymous RPC when an expired session is temporarily unavailable', async () => {
-    const rpc = vi.fn();
-    const client = {
-      auth: { getSession: async () => ({ data: { session: null }, error: new Error('network') }) },
-      rpc,
-    } as unknown as Client;
-    const backend = new SupabaseBackend(client);
-    await expect(backend.getSnapshot('r')).rejects.toMatchObject({ kind: 'unavailable' });
-    expect(rpc).not.toHaveBeenCalled();
+    // The real SDK without a session: the client's fetch stops the request before sending.
+    for (const key of ['sb_publishable_fixture', 'eyJhbGciOiJIUzI1NiJ9.e30.fixture']) {
+      const network = vi.fn<typeof fetch>().mockResolvedValue(new Response('null'));
+      const client = createClient('http://127.0.0.1:55321', key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: sessionGuardedFetch(key, network) },
+      }) as unknown as Client;
+      const backend = new SupabaseBackend(client);
+      await expect(backend.getSnapshot('r')).rejects.toMatchObject({ kind: 'unavailable' });
+      await expect(backend.getRevision('r')).rejects.toMatchObject({ kind: 'unavailable' });
+      await expect(
+        backend.execute('k', 'r', { action: 'clear_checked', payload: {} }),
+      ).rejects.toMatchObject({ kind: 'unavailable' });
+      expect(network).not.toHaveBeenCalled();
+    }
   });
   it('removes private memory on revoked access even if disk cleanup fails', async () => {
     const storage = storageFixture(),

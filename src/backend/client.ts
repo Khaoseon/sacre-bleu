@@ -2,8 +2,10 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from './database.generated';
 import { authStorageKey, backendEnvironmentError } from './config';
 export { isPublicKey } from './config';
+import { sessionGuardedFetch } from './sessionFetch';
 
 export const AUTH_STORAGE_KEY = authStorageKey(import.meta.env.VITE_SUPABASE_URL);
+
 export function configuredClient(url?: string, key?: string) {
   if (
     !url ||
@@ -25,16 +27,7 @@ export function configuredClient(url?: string, key?: string) {
         detectSessionInUrl: false,
         flowType: 'pkce',
       },
-      global: {
-        fetch: (input, init) =>
-          fetch(input, {
-            ...init,
-            signal: AbortSignal.any([
-              ...(init?.signal ? [init.signal] : []),
-              AbortSignal.timeout(8000),
-            ]),
-          }),
-      },
+      global: { fetch: sessionGuardedFetch(key) },
     });
   } catch {
     return null;

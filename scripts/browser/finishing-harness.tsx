@@ -32,6 +32,7 @@ const unavailable = async (): Promise<never> => {
 };
 const backend: ReserveBackend = {
   getSnapshot: async () => snapshot,
+  getRevision: async () => snapshot.reserve.revision,
   execute: async () => {
     throw new BackendError(
       'Réponse interrompue. Reprenez la demande pour vérifier son résultat sans la doubler.',
@@ -40,7 +41,7 @@ const backend: ReserveBackend = {
   },
   createReserve: unavailable,
 };
-const store = new SharedPantryStore(backend, 'u', 'r', sessionStorage, () => online);
+const store = new SharedPantryStore(backend, 'u', 'r', localStorage, () => online);
 await store.refresh();
 Object.assign(window, {
   finishingFixture: {
