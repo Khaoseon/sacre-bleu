@@ -26,6 +26,8 @@ interface ScanRecord {
   cancelled: boolean;
   lastRevision: number;
   lastStockVersion: number;
+  /** create_incomplete: undoing this scan removes the product. */
+  createdProduct?: boolean;
 }
 interface Touched {
   products?: string[];
@@ -78,7 +80,8 @@ export function snapshotFromState(state: State, stamp = '2026-10-30T12:00:00Z'):
     products: state.products.map((p) => ({
       id: p.id,
       reserve_id: RESERVE,
-      name: p.name,
+      name: p.incompleteSince && !p.name ? null : p.name,
+      incomplete_since: p.incompleteSince ?? null,
       barcode: p.barcode ?? null,
       brand: p.brand ?? null,
       size: p.size ?? null,
@@ -114,6 +117,7 @@ export function snapshotFromState(state: State, stamp = '2026-10-30T12:00:00Z'):
         name: i.name,
         quantity: i.quantity,
         checked: i.checked,
+        created_by: i.createdBy ?? null,
         version: 1,
         created_at: stamp,
         updated_at: stamp,
@@ -174,8 +178,10 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
   };
   const productFields = (p: Partial<Product>, payload: Record<string, unknown>) => {
     if ('name' in payload) {
-      if (!text(payload.name, 120)) throw refusal('23514', 'invalid_field');
-      p.name = (payload.name as string).trim();
+      // null is a missing name, allowed only while incomplete (checked by named()).
+      if (payload.name === null) p.name = null;
+      else if (!text(payload.name, 120)) throw refusal('23514', 'invalid_field');
+      else p.name = (payload.name as string).trim();
     }
     if ('barcode' in payload) {
       const barcode = (payload.barcode as string | null)?.trim() || null;
@@ -194,6 +200,43 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
     if ('off_image_url' in payload)
       p.off_image_url = (payload.off_image_url as string | null) ?? null;
   };
+  /** products_named_unless_incomplete */
+  const named = (p: Partial<Product>) => {
+    if (p.name === null && !(p.incomplete_since && p.barcode))
+      throw refusal('23514', 'invalid_field');
+  };
+  const detach = (productId: string) => {
+    const detached = snapshot.shopping.filter((i) => i.product_id === productId);
+    for (const item of detached)
+      Object.assign(item, { product_id: null, version: item.version + 1, updated_at: now() });
+    return detached.map((i) => i.id);
+  };
+  const remove = (productId: string) => {
+    const detached = detach(productId);
+    snapshot.products = snapshot.products.filter((x) => x.id !== productId);
+    snapshot.marks = snapshot.marks.filter((m) => m.product_id !== productId);
+    return detached;
+  };
+  const blank = (id: string, incomplete: boolean): Product => ({
+    id,
+    reserve_id: RESERVE,
+    name: null,
+    incomplete_since: incomplete ? now() : null,
+    barcode: null,
+    brand: null,
+    size: null,
+    unit: null,
+    category_id: null,
+    photo_path: null,
+    photo_version: 0,
+    off_barcode: null,
+    off_image_url: null,
+    stock_version: 1,
+    quantity: 0,
+    minimum: null,
+    target: null,
+    updated_at: now(),
+  });
   const allCategories = () =>
     [...snapshot.categories].sort((a, b) => a.sort_order - b.sort_order).map((c) => c.id);
   const renumber = () =>
@@ -228,26 +271,9 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         const minimum = (payload.minimum as number | null | undefined) ?? null;
         const target = (payload.target as number | null | undefined) ?? null;
         thresholds(minimum, target);
-        const p: Product = {
-          id,
-          reserve_id: RESERVE,
-          name: '',
-          barcode: null,
-          brand: null,
-          size: null,
-          unit: null,
-          category_id: null,
-          photo_path: null,
-          photo_version: 0,
-          off_barcode: null,
-          off_image_url: null,
-          stock_version: 1,
-          quantity,
-          minimum,
-          target,
-          updated_at: now(),
-        };
-        productFields(p, { name: payload.name, ...payload });
+        const p: Product = { ...blank(id, false), quantity, minimum, target };
+        productFields(p, { ...payload, name: payload.name ?? '' });
+        named(p);
         snapshot.products.push(p);
         return { response: { product_id: id, stock: quantity }, touched: { products: [id] } };
       }
@@ -268,6 +294,7 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         const p = product(payload.product_id);
         const next = structuredClone(p);
         productFields(next, payload);
+        named(next);
         if ('minimum' in payload || 'target' in payload) {
           next.minimum =
             'minimum' in payload ? ((payload.minimum as number | null) ?? null) : p.minimum;
@@ -288,14 +315,118 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
       case 'delete_product': {
         keys(payload, ['product_id']);
         const p = product(payload.product_id);
-        const detached = snapshot.shopping.filter((i) => i.product_id === p.id);
-        for (const item of detached)
-          Object.assign(item, { product_id: null, version: item.version + 1, updated_at: now() });
-        snapshot.products = snapshot.products.filter((x) => x.id !== p.id);
-        snapshot.marks = snapshot.marks.filter((m) => m.product_id !== p.id);
+        const detached = remove(p.id);
         return {
           response: { product_id: p.id, deleted: true },
-          touched: { removed_products: [p.id], shopping: detached.map((i) => i.id) },
+          touched: { removed_products: [p.id], shopping: detached },
+        };
+      }
+      case 'create_incomplete': {
+        keys(payload, [
+          'id',
+          'barcode',
+          'name',
+          'brand',
+          'size',
+          'unit',
+          'category_id',
+          'off_barcode',
+          'off_image_url',
+          'quantity',
+        ]);
+        const id = (payload.id as string) ?? crypto.randomUUID();
+        const quantity = payload.quantity === undefined ? 0 : int(payload.quantity);
+        if (quantity === null || quantity < 0 || quantity > MAX)
+          throw refusal('22023', 'invalid_quantity');
+        if (typeof payload.barcode !== 'string' || !payload.barcode.trim())
+          throw refusal('22023', 'invalid_payload');
+        if (snapshot.products.some((p) => p.id === id)) throw refusal('23505', 'already_exists');
+        const p = blank(id, true);
+        const { quantity: _quantity, ...fields } = payload;
+        const name = typeof fields.name === 'string' && fields.name.trim() ? fields.name : null;
+        productFields(p, { ...fields, name });
+        named(p);
+        snapshot.products.push(p);
+        if (!quantity)
+          return { response: { product_id: id, stock: 0 }, touched: { products: [id] } };
+        moveStock(p, quantity);
+        scans.set(requestId, {
+          id: requestId,
+          productId: id,
+          mode: 1,
+          quantity,
+          version: 1,
+          cancelled: false,
+          lastRevision: revision + 1,
+          lastStockVersion: p.stock_version,
+          createdProduct: true,
+        });
+        return {
+          response: {
+            product_id: id,
+            scan_id: requestId,
+            scan_version: 1,
+            processed: quantity,
+            stock: p.quantity,
+            stock_version: p.stock_version,
+          },
+          touched: { products: [id] },
+        };
+      }
+      case 'complete_product': {
+        keys(payload, ['product_id', 'name', 'category_id', 'minimum', 'target']);
+        const p = product(payload.product_id);
+        const name =
+          'name' in payload
+            ? typeof payload.name === 'string' && payload.name.trim()
+              ? payload.name.trim()
+              : null
+            : p.name;
+        if (!name) throw refusal('23514', 'name_required');
+        if (name.length > 120) throw refusal('23514', 'invalid_field');
+        const next = structuredClone(p);
+        next.name = name;
+        if ('category_id' in payload) next.category_id = category(payload.category_id);
+        if ('minimum' in payload || 'target' in payload) {
+          next.minimum =
+            'minimum' in payload ? ((payload.minimum as number | null) ?? null) : p.minimum;
+          next.target =
+            'target' in payload
+              ? ((payload.target as number | null) ?? null)
+              : 'minimum' in payload && payload.minimum === null
+                ? null
+                : p.target;
+          thresholds(next.minimum, next.target);
+          next.stock_version++;
+        }
+        next.incomplete_since = null;
+        next.updated_at = now();
+        Object.assign(p, next);
+        settle(p);
+        return { response: { product_id: p.id }, touched: { products: [p.id] } };
+      }
+      case 'merge_product': {
+        keys(payload, ['product_id', 'into_id']);
+        if (payload.product_id === payload.into_id) throw refusal('22023', 'invalid_payload');
+        const source = product(payload.product_id);
+        if (!source.incomplete_since) throw refusal('22023', 'product_complete');
+        const target = product(payload.into_id);
+        const detached = remove(source.id);
+        if (source.barcode) target.barcode = source.barcode;
+        if (target.off_barcode === null) {
+          target.off_barcode = source.off_barcode;
+          target.off_image_url = source.off_image_url;
+        }
+        target.updated_at = now();
+        if (source.quantity > 0) moveStock(target, source.quantity);
+        return {
+          response: {
+            product_id: target.id,
+            merged: source.id,
+            stock: target.quantity,
+            stock_version: target.stock_version,
+          },
+          touched: { products: [target.id], removed_products: [source.id], shopping: detached },
         };
       }
       case 'add_shopping': {
@@ -351,9 +482,12 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
           reserve_id: RESERVE,
           product_id: link,
           category_id: link ? null : category(payload.category_id),
-          name: link ? product(link).name : (payload.name as string).trim(),
+          name: link
+            ? (product(link).name ?? product(link).barcode!)
+            : (payload.name as string).trim(),
           quantity,
           checked: false,
+          created_by: actor,
           version: 1,
           created_at: stamp,
           updated_at: stamp,
@@ -493,6 +627,28 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         const total = command.action === 'undo_scan' ? 0 : int(payload.quantity);
         if (total === null || (command.action === 'adjust_scan' && (total < 1 || total > MAX)))
           throw refusal('22023', 'invalid_quantity');
+        if (command.action === 'undo_scan' && scan.createdProduct && p.incomplete_since) {
+          // The scan created this product and nothing changed since: the undo removes it.
+          Object.assign(scan, {
+            quantity: 0,
+            version: scan.version + 1,
+            cancelled: true,
+            lastRevision: revision + 1,
+          });
+          const detached = remove(p.id);
+          return {
+            response: {
+              scan_id: scan.id,
+              scan_version: scan.version,
+              processed: 0,
+              product_id: p.id,
+              stock: 0,
+              cancelled: true,
+              deleted: true,
+            },
+            touched: { removed_products: [p.id], shopping: detached },
+          };
+        }
         if (total === scan.quantity)
           return {
             unchanged: true,
@@ -682,8 +838,17 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
     snapshot(): ReserveSnapshot {
       const copy = structuredClone(snapshot);
       copy.categories.sort((a, b) => a.sort_order - b.sort_order);
+      // ORDER BY name, id: a missing name sorts last, as in PostgreSQL.
       copy.products.sort((a, b) =>
-        a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1,
+        a.name === b.name
+          ? a.id < b.id
+            ? -1
+            : 1
+          : a.name === null
+            ? 1
+            : b.name === null || a.name < b.name
+              ? -1
+              : 1,
       );
       copy.marks.sort((a, b) => (a.product_id < b.product_id ? -1 : 1));
       copy.shopping.sort((a, b) =>

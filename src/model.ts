@@ -11,7 +11,10 @@ export interface Category {
 export type Sort = 'name' | 'recent';
 export interface Product {
   id: string;
+  /** Empty while a product to complete has no name yet (see incomplete). */
   name: string;
+  /** Waiting in « À compléter » since this ISO date: created by a scan, not yet reviewed. */
+  incompleteSince?: string;
   barcode?: string;
   brand?: string;
   size?: number;
@@ -47,6 +50,8 @@ export interface ShoppingItem {
   name: string;
   quantity: number;
   checked: boolean;
+  /** Account that added a manual line (unknown for older lines). */
+  createdBy?: string;
   /** Computed line of a product in alert (id: autoLineId(productId)). */
   automatic?: true;
 }

@@ -20,7 +20,8 @@ function snapshotDomain(snapshot: ReserveSnapshot): UserBackup {
     exportedAt: new Date().toISOString(),
     products: snapshot.products.map((p) => ({
       id: p.id,
-      name: p.name,
+      // A product still to complete may have no name yet: its barcode stands in.
+      name: p.name ?? p.barcode ?? '',
       barcode: p.barcode,
       brand: p.brand,
       size: p.size,

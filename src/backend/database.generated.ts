@@ -87,7 +87,8 @@ export type Database = {
           brand: string | null;
           category_id: string | null;
           id: string;
-          name: string;
+          incomplete_since: string | null;
+          name: string | null;
           off_barcode: string | null;
           off_image_url: string | null;
           photo_path: string | null;
@@ -103,7 +104,8 @@ export type Database = {
           brand?: string | null;
           category_id?: string | null;
           id?: string;
-          name: string;
+          incomplete_since?: string | null;
+          name?: string | null;
           off_barcode?: string | null;
           off_image_url?: string | null;
           photo_path?: string | null;
@@ -118,7 +120,8 @@ export type Database = {
           brand?: string | null;
           category_id?: string | null;
           id?: string;
-          name?: string;
+          incomplete_since?: string | null;
+          name?: string | null;
           off_barcode?: string | null;
           off_image_url?: string | null;
           photo_path?: string | null;
@@ -208,6 +211,7 @@ export type Database = {
           category_id: string | null;
           checked: boolean;
           created_at: string;
+          created_by: string | null;
           id: string;
           name: string;
           product_id: string | null;
@@ -221,6 +225,7 @@ export type Database = {
           category_id?: string | null;
           checked?: boolean;
           created_at?: string;
+          created_by?: string | null;
           id?: string;
           name: string;
           product_id?: string | null;
@@ -233,6 +238,7 @@ export type Database = {
           category_id?: string | null;
           checked?: boolean;
           created_at?: string;
+          created_by?: string | null;
           id?: string;
           name?: string;
           product_id?: string | null;

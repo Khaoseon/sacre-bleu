@@ -366,6 +366,13 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
       ['delete_category', () => ({ category_id: fruits, replacement_id: c.id('bocaux') })],
       ['delete_product', () => ({ product_id: c.id('poire') })],
       ['clear_checked', () => ({})],
+      ['create_incomplete', () => ({ id: c.id('galette'), barcode: '3760123450010', quantity: 1 })],
+      ['create_incomplete', () => ({ id: c.id('neuf'), barcode: '8076809513753', quantity: 2 })],
+      ['merge_product', () => ({ product_id: c.id('neuf'), into_id: c.id('pomme') })],
+      [
+        'complete_product',
+        () => ({ product_id: c.id('galette'), name: 'Galettes', category_id: c.id('bocaux') }),
+      ],
     ];
     for (const [action, payload] of writes) {
       const before = await c.state();
@@ -375,6 +382,111 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
       expect(content(applyReceipt(before, receipt)), action).toEqual(content(after));
       expect(await c.revision(), action).toBe(after.reserve.revision);
     }
+  },
+
+  async 'products to complete: creation as a scan, undo removes, complete, merge'(c) {
+    const created = await c.run(
+      'create_incomplete',
+      {
+        id: c.id('galettes'),
+        barcode: '3760123450010',
+        name: ' Galettes de riz ',
+        off_barcode: '3760123450010',
+        quantity: 1,
+      },
+      'scan',
+    );
+    expect(created).toMatchObject({
+      product_id: c.id('galettes'),
+      scan_id: c.id('scan'),
+      scan_version: 1,
+      processed: 1,
+      stock: 1,
+    });
+    expect(created.changes?.products[0]).toMatchObject({
+      name: 'Galettes de riz',
+      quantity: 1,
+      stock_version: 2,
+    });
+    expect(created.changes?.products[0].incomplete_since).toBeTruthy();
+    const adjusted = await c.run('adjust_scan', {
+      scan_id: c.id('scan'),
+      expected_version: 1,
+      quantity: 3,
+    });
+    expect(adjusted).toMatchObject({ processed: 3, stock: 3, scan_version: 2 });
+    const before = await c.state();
+    const undone = await c.run('undo_scan', { scan_id: c.id('scan'), expected_version: 2 });
+    expect(undone).toMatchObject({ processed: 0, stock: 0, cancelled: true, deleted: true });
+    expect(undone.changes?.removed.products).toEqual([c.id('galettes')]);
+    expect(applyReceipt(before, undone).products).toEqual((await c.state()).products);
+    expect((await c.state()).products).toEqual([]);
+
+    const nameless = await c.run('create_incomplete', {
+      id: c.id('anonyme'),
+      barcode: '3270190008217',
+    });
+    expect(nameless.scan_id).toBeUndefined();
+    expect(nameless.changes?.products[0]).toMatchObject({ name: null, quantity: 0 });
+    expect(await c.refuse('create_incomplete', { barcode: '3270190008217' })).toEqual({
+      code: '23505',
+      reason: 'barcode_taken',
+    });
+    expect(await c.refuse('create_incomplete', { name: 'Sans code' })).toEqual({
+      code: '22023',
+      reason: 'invalid_payload',
+    });
+    expect(await c.refuse('create_incomplete', { barcode: '5000000000001', quantity: -1 })).toEqual(
+      { code: '22023', reason: 'invalid_quantity' },
+    );
+    expect(await c.refuse('create_product', { barcode: '5000000000001' })).toEqual({
+      code: '23514',
+      reason: 'invalid_field',
+    });
+    const line = await c.run('add_shopping', { product_id: c.id('anonyme'), quantity: 1 });
+    expect(line.changes?.shopping[0].name).toBe('3270190008217');
+    expect(line.changes?.shopping[0].created_by).toBeTruthy();
+    expect(await c.refuse('complete_product', { product_id: c.id('anonyme') })).toEqual({
+      code: '23514',
+      reason: 'name_required',
+    });
+    const feculents = await c.category('feculents');
+    const completed = await c.run('complete_product', {
+      product_id: c.id('anonyme'),
+      name: 'Riz rond',
+      category_id: feculents,
+      minimum: 2,
+      target: 4,
+    });
+    expect(completed.changes?.products[0]).toMatchObject({
+      name: 'Riz rond',
+      incomplete_since: null,
+      category_id: feculents,
+      minimum: 2,
+      target: 4,
+    });
+    expect(await c.refuse('update_product', { product_id: c.id('anonyme'), name: null })).toEqual({
+      code: '23514',
+      reason: 'invalid_field',
+    });
+
+    await c.run('create_product', {
+      id: c.id('penne'),
+      name: 'Penne',
+      barcode: '8076802085738',
+      initial_quantity: 1,
+    });
+    await c.run('create_incomplete', { id: c.id('neuf'), barcode: '8076809513753', quantity: 2 });
+    expect(
+      await c.refuse('merge_product', { product_id: c.id('penne'), into_id: c.id('anonyme') }),
+    ).toEqual({ code: '22023', reason: 'product_complete' });
+    const merged = await c.run('merge_product', {
+      product_id: c.id('neuf'),
+      into_id: c.id('penne'),
+    });
+    expect(merged).toMatchObject({ product_id: c.id('penne'), merged: c.id('neuf'), stock: 3 });
+    expect(merged.changes?.removed.products).toEqual([c.id('neuf')]);
+    expect(merged.changes?.products[0]).toMatchObject({ barcode: '8076809513753', quantity: 3 });
   },
 
   async 'an expired request is refused, never applied a second time'(c) {

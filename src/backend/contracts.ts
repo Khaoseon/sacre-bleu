@@ -6,13 +6,18 @@ export type ReserveRow = Tables<'reserves'>;
 export type MemberRow = Omit<Tables<'reserve_members'>, 'role'> & {
   role: 'owner' | 'member';
 };
-export type CatalogRow = Omit<Tables<'products'>, 'unit' | 'photo_version'> & {
+export type CatalogRow = Omit<Tables<'products'>, 'unit' | 'photo_version' | 'incomplete_since'> & {
   photo_version?: number; // Older servers / offline snapshots omit this additive field.
+  /** Set while the product waits in « À compléter » (its name may then be null). Additive. */
+  incomplete_since?: string | null;
   unit: 'g' | 'kg' | 'ml' | 'L' | 'pièce' | null;
 };
 export type CategoryRow = Tables<'categories'>;
 export type StockRow = Tables<'product_stock'>;
-export type ShoppingRow = Tables<'shopping_items'>;
+export type ShoppingRow = Omit<Tables<'shopping_items'>, 'created_by'> & {
+  /** Author of a manual line; absent from offline snapshots written before phase 3b. */
+  created_by?: string | null;
+};
 export type MarkRow = Tables<'shopping_marks'>;
 export interface ReserveSnapshot {
   reserve: ReserveRow;
@@ -96,6 +101,31 @@ export type ReserveCommand =
     }
   | { action: 'reorder_categories'; payload: { order: UUID[] } }
   | { action: 'delete_category'; payload: { category_id: UUID; replacement_id?: UUID | null } }
+  | {
+      action: 'create_incomplete';
+      payload: {
+        id?: UUID;
+        barcode: string;
+        name?: string | null;
+        quantity?: number;
+      } & Partial<
+        Pick<
+          CatalogRow,
+          'brand' | 'size' | 'unit' | 'category_id' | 'off_barcode' | 'off_image_url'
+        >
+      >;
+    }
+  | {
+      action: 'complete_product';
+      payload: {
+        product_id: UUID;
+        name?: string;
+        category_id?: UUID | null;
+        minimum?: number | null;
+        target?: number | null;
+      };
+    }
+  | { action: 'merge_product'; payload: { product_id: UUID; into_id: UUID } }
   | { action: 'stock' | 'scan'; payload: { product_id: UUID; delta: number } }
   | {
       action: 'adjust_scan';
@@ -125,6 +155,8 @@ export interface MutationReceipt {
   processed?: number;
   cancelled?: boolean;
   deleted?: boolean;
+  /** merge_product: the incomplete product merged away. */
+  merged?: UUID;
 }
 export interface ReserveBackend {
   createReserve(

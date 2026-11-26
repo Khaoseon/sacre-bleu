@@ -148,7 +148,8 @@ export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
   }));
   const products: Product[] = snapshot.products.map((p) => ({
     id: p.id,
-    name: p.name,
+    name: p.name ?? '',
+    incompleteSince: p.incomplete_since ?? undefined,
     barcode: p.barcode ?? undefined,
     brand: p.brand ?? undefined,
     size: p.size ?? undefined,
@@ -175,6 +176,7 @@ export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
     name: i.name,
     quantity: i.quantity,
     checked: i.checked,
+    createdBy: i.created_by ?? undefined,
   }));
   return {
     version: 1,
