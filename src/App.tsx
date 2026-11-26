@@ -11,7 +11,7 @@ import {
   packageLabel,
   type Editor,
 } from './components';
-import type { Product } from './model';
+import { ScanRecognition, type Product } from './model';
 import type { ThemeController } from './AppearanceSettings';
 import { snapshotState, type SharedPantryStore, type SharedView } from './backend/store';
 import type { ProductProvider } from './productInfo';
@@ -69,6 +69,7 @@ export default function App({
     if (params.has('page') || params.has('mode')) history.replaceState(null, '', location.pathname);
     return () => session.dispose();
   }, [session]);
+  const [recognition] = useState(() => new ScanRecognition());
   const scan = useSession(session);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [completeId, setCompleteId] = useState<string | null>(null);
@@ -124,6 +125,7 @@ export default function App({
         {page === 'scanner' && (
           <ScannerScreen
             session={session}
+            recognition={recognition}
             view={view}
             state={state}
             pill={pill}

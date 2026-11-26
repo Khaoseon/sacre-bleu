@@ -297,6 +297,47 @@ describe('scan session', () => {
     await tick();
     expect(f.stock('penne')).toBe(4);
   });
+  it('presentations during an undo without answer start a new group, never vanish', async () => {
+    const f = await setup();
+    f.session.present(PENNE);
+    await tick();
+    f.loseNext();
+    f.session.undo();
+    await tick();
+    expect(f.session.getSnapshot().current?.phase).toBe('undoing');
+    f.session.present(PENNE);
+    expect(f.session.getSnapshot().current).toMatchObject({
+      phase: 'refused',
+      reason: 'uncertain_pending',
+      wanted: 0,
+    });
+    await f.store.resume();
+    await tick();
+    const undone = f.session.getSnapshot().groups.find((g) => g.phase === 'undone');
+    expect(undone).toMatchObject({ wanted: 0, stock: 3 });
+    expect(f.stock('penne')).toBe(3);
+    expect(f.session.getSnapshot().count).toBe(0);
+  });
+  it('a lowered total refused because the reserve moved is said, not dropped', async () => {
+    const f = await setup();
+    f.session.present(PENNE);
+    await tick();
+    f.session.setTotal(3);
+    await tick();
+    f.rules.execute(crypto.randomUUID(), {
+      action: 'stock',
+      payload: { product_id: 'thon', delta: 1 },
+    });
+    f.session.setTotal(1);
+    await tick();
+    expect(f.session.getSnapshot().current).toMatchObject({
+      wanted: 3,
+      confirmed: 3,
+      closed: true,
+      reason: 'scan_stale',
+    });
+    expect(f.stock('penne')).toBe(6);
+  });
   it('the mode is remembered on the device and splits groups', async () => {
     const f = await setup();
     f.session.present(PENNE);

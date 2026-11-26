@@ -36,12 +36,15 @@ export function useSession(session: ScanSession) {
 
 export function ScannerScreen({
   session,
+  recognition,
   view,
   state,
   pill,
   openIncomplete,
 }: {
   session: ScanSession;
+  /** Kept by App: coming back to the scanner never re-reads a package still held. */
+  recognition: ScanRecognition;
   view: SharedView;
   state: State;
   pill: ReactNode;
@@ -74,7 +77,7 @@ export function ScannerScreen({
       onPointerDown={unlockAudio}
     >
       <div className="cam" data-testid="camera-box">
-        <CameraBox session={session} paused={!!sheet} />
+        <CameraBox session={session} recognition={recognition} paused={!!sheet} />
         <div className="cam-top">
           <button
             className="cam-chip"
@@ -155,12 +158,19 @@ export function ScannerScreen({
 }
 
 /** The live camera. Restarts on its own when the permission is known to be granted. */
-function CameraBox({ session, paused }: { session: ScanSession; paused: boolean }) {
+function CameraBox({
+  session,
+  recognition,
+  paused,
+}: {
+  session: ScanSession;
+  recognition: ScanRecognition;
+  paused: boolean;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const camera = useRef<CameraSession | null>(null);
   const latest = useRef({ paused });
   latest.current = { paused };
-  const [recognition] = useState(() => new ScanRecognition());
   const [state, setState] = useState<CameraView>({
     status: 'idle',
     error: '',
@@ -306,6 +316,15 @@ function groupStatus(group: ScanGroup, state: State): { text: string; tone: stri
         };
       if (group.reason === 'uncertain_pending')
         return { text: t('Non compté : une demande reste à vérifier'), tone: 'warn' };
+      if (group.reason === 'unavailable')
+        return { text: t('Non compté : réserve hors ligne'), tone: 'warn' };
+      if (group.reason === 'scan_stale')
+        return {
+          text: t('Correction non appliquée : la réserve a changé · stock {0}', {
+            0: number(stock),
+          }),
+          tone: 'warn',
+        };
       if (group.kind === 'unknown' && group.created && group.mode === -1)
         return { text: t('Mis dans « À compléter » · stock 0'), tone: 'ok' };
       if (group.kind === 'unknown' || group.created)

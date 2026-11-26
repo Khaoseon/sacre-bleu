@@ -55,6 +55,8 @@ export interface ScanGroup {
   scan: { id: string; version: number } | null;
   /** The intention in flight, if any. */
   pending: string | null;
+  /** What the intention in flight is: an undo never takes new presentations. */
+  pendingKind?: 'scan' | 'total' | 'undo' | 'create' | 'aside';
   phase: GroupPhase;
   /** Why the last request was refused (stable server code) and its message. */
   reason?: string;
@@ -191,6 +193,8 @@ export class ScanSession {
     for (const group of this.live.values()) {
       if (!group.pending || !queued.has(group.pending)) continue;
       const uncertain = view.uncertain?.id === group.pending;
+      // An undo without answer stays « Annulation… »: it must not look like a group to extend.
+      if (group.pendingKind === 'undo') continue;
       if (uncertain && group.phase !== 'uncertain') this.change(group, { phase: 'uncertain' });
       else if (!uncertain && group.phase === 'uncertain') this.change(group, { phase: 'sending' });
     }
@@ -225,6 +229,7 @@ export class ScanSession {
     const same =
       current &&
       current.mode === mode &&
+      current.pendingKind !== 'undo' &&
       !current.closed &&
       at - current.last < GROUP_WINDOW_MS &&
       ['lookup', 'sending', 'uncertain', 'confirmed', 'ignored'].includes(current.phase) &&
@@ -366,6 +371,7 @@ export class ScanSession {
     }
     this.change(group, {
       pending: submitted.id,
+      pendingKind: kind,
       phase: kind === 'undo' ? 'undoing' : 'sending',
       reason: undefined,
       message: undefined,
@@ -431,6 +437,8 @@ export class ScanSession {
           phase: 'confirmed',
           wanted: group.confirmed,
           closed: true,
+          // A lowered total that could not be applied is said, never dropped silently.
+          ...(extra < 0 ? { reason: 'scan_stale', message: outcome.message } : {}),
         });
         if (extra > 0) this.split(group, extra);
         return;

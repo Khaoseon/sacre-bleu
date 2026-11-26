@@ -10,7 +10,14 @@ import { ScannerScreen } from './screens/ScannerScreen';
 import { ScanSession } from './scanner/session';
 import { LookupIndicator } from './LookupIndicator';
 import { BackendError, backendError, authMessage } from './backend/errors';
-import { defaultCategories, units, saveProduct, type State, type Product } from './model';
+import {
+  defaultCategories,
+  units,
+  saveProduct,
+  ScanRecognition,
+  type State,
+  type Product,
+} from './model';
 const taxonomy = defaultCategories();
 const starches = taxonomy.find((c) => c.key === 'feculents')!;
 import { catalog } from './i18n/catalog';
@@ -210,6 +217,7 @@ describe.each(['fr', 'en'] as const)('French/English rendering (%s)', (language)
     const scanner = renderToStaticMarkup(
       <ScannerScreen
         session={session}
+        recognition={new ScanRecognition()}
         view={store.getSnapshot()}
         state={{
           version: 1,

@@ -1,5 +1,9 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'Correction non appliquée : la réserve a changé · stock {0}': {
+    fr: 'Correction non appliquée : la réserve a changé · stock {0}',
+    en: 'Correction not applied: the pantry changed · stock {0}',
+  },
   Courses: { fr: 'Courses', en: 'Shopping' },
   '{0} à compléter': { fr: '{0} à compléter', en: '{0} to complete' },
   '{0} à acheter': { fr: '{0} à acheter', en: '{0} to buy' },

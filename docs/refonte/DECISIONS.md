@@ -86,7 +86,7 @@ Nouvel ordre au 26 novembre 2026 (remplace l'ordre du 25 novembre) :
 - **1** Backend consolidé — **faite**.
 - **2** Écritures fluides (P5 et journal persistant) — **faite**.
 - **3a** Revue produit et maquettes ([PRODUIT.md](PRODUIT.md), [maquettes/](maquettes/)) — **faite**, sans toucher au code de l'app.
-- **3b** Système visuel, cadre de l'app et scanner (session continue, toast ×N, boîte « À compléter »).
+- **3b** Système visuel, cadre de l'app et scanner (session continue, toast ×N, boîte « À compléter ») — **faite** (26 novembre 2026), recette sur téléphone à faire ([RECETTE.md](RECETTE.md)).
 - **4** Liste de courses, « Ranger les courses » et page stock, puis **bascule en production** (jour J, voir « Mise en production »).
 - **5** Réglages, réinitialisation du mot de passe, historique, Realtime, accessibilité, performance.
 
