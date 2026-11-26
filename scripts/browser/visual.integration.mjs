@@ -102,6 +102,9 @@ function audit() {
   }
   if (document.documentElement.scrollWidth > innerWidth)
     problems.push(`overflow ${document.documentElement.scrollWidth} > ${innerWidth}`);
+  const sheet = document.querySelector('dialog[open]');
+  if (sheet && sheet.scrollWidth > sheet.clientWidth + 1)
+    problems.push(`sheet overflow ${sheet.scrollWidth} > ${sheet.clientWidth}`);
   return { problems, texts, targets };
 }
 

@@ -74,6 +74,15 @@ async function quantity(id) {
   return (await admin.query('select quantity from public.product_stock where product_id=$1', [id]))
     .rows[0].quantity;
 }
+/** The app opens on the scanner: the stock is one tab away. */
+async function openStock(page) {
+  await page
+    .getByRole('navigation', { name: 'Navigation principale' })
+    .getByRole('button', { name: /^Stock/ })
+    .click();
+}
+/** Nothing about sync while all is well: no status pill at all. */
+const calm = (page) => page.waitForFunction(() => !document.querySelector('.pill'));
 function row(page, name) {
   return page
     .locator('.product-row')
@@ -214,8 +223,10 @@ try {
     await page.locator('input[type=email]').fill(users[p.index].email);
     await page.locator('input[type=password]').fill(users[p.index].password);
     await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
+    await page.locator('.scanner').waitFor();
+    await openStock(page);
     await row(page, 'Pâtes essai').waitFor();
-    await page.locator('.topbar').getByText('Synchronisé', { exact: true }).waitFor();
+    await calm(page);
   }
   const [a, b] = phones;
   const A = a.page;
@@ -262,20 +273,23 @@ try {
     confirmed: await confirmedValue(A, 'Riz essai'),
     chip: await row(A, 'Riz essai').locator('.quantity-state').innerText(),
     pending: await row(A, 'Riz essai').locator('.quantity').getAttribute('data-pending'),
-    header: await A.locator('.topbar [role=status]').innerText(),
+    pill: await A.locator('.pill').count(),
     toast: await A.locator('.toast').count(),
   };
   assert.deepEqual(during, {
     confirmed: String(rizBefore),
     chip: '+1',
     pending: 'waiting',
-    header: 'Enregistrement…',
+    pill: 0,
     toast: 0,
   });
+  // A write waiting more than 2 s shows « 1 en attente », never a success.
+  await A.locator('.pill[data-kind=pending]:visible').getByText('1 en attente').waitFor();
+  during.pillAfter2s = '1 en attente';
   a.replyGate = null;
   reply.release();
   await settledValue(A, 'Riz essai', rizBefore + 1);
-  await A.locator('.topbar').getByText('Synchronisé', { exact: true }).waitFor();
+  await calm(A);
   results.noSuccessBeforeReceipt = { heldReplyMs: 1500, during };
 
   // 3. A batch refused by the server (stock_insufficient): shown as refused, back to confirmed.
@@ -319,13 +333,14 @@ try {
   a.gateAfterDrop = replays; // Automatic replays wait: the reload must find the intention.
   await plus.click();
   await plus.click();
-  await A.locator('.topbar').getByText('Demande à vérifier', { exact: true }).waitFor();
+  await A.locator('.pill[data-kind=uncertain]:visible').waitFor();
   const journal = await pendingKeys(A);
   assert.equal(journal.length, 1);
   assert.equal(journal[0].sent, true);
   assert.equal(journal[0].steps[0].id, a.mutations[lost].id);
   assert.equal(await quantity(pates), pastaBefore + 2, 'committed before the reply was lost');
   await A.reload();
+  await openStock(A);
   await row(A, 'Pâtes essai').waitFor();
   await row(A, 'Pâtes essai').locator('.quantity[data-pending=uncertain]').waitFor();
   assert.equal(await row(A, 'Pâtes essai').locator('.quantity-state').innerText(), '+2');

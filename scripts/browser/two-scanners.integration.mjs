@@ -40,13 +40,13 @@ let reserve, server, browser;
 const origin = 'http://127.0.0.1:5190';
 const codes = ['3017620422003', '3274080005003'];
 const names = ['Produit A local', 'Produit B local'];
+/** Shows a code to the synthetic camera (null takes it away). */
 async function present(page, code) {
-  const next = page.getByRole('button', { name: 'Continuer à scanner', exact: true });
-  if (await next.isVisible()) await next.click();
   await page.evaluate((value) => {
     window.fixtureBarcode = value;
   }, code);
 }
+const toast = (page) => page.getByTestId('scan-toast');
 async function rpc(client, name, args) {
   const result = await client.rpc(name, args);
   if (result.error) throw new Error(`Local RPC failed: ${name}`);
@@ -192,21 +192,25 @@ try {
     await page.locator('input[type=email]').fill(users[index].email);
     await page.locator('input[type=password]').fill(users[index].password);
     await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-    await page
-      .getByRole('navigation', { name: 'Navigation mobile' })
-      .getByRole('button', { name: 'Scanner', exact: true })
-      .click();
-    await page.getByRole('button', { name: 'Activer la caméra', exact: true }).click();
+    // The app opens on the scanner; the camera starts by itself (permission granted).
+    await page.locator('.cam-target, .cam-placeholder button').first().waitFor();
+    if (!(await page.locator('.cam-target').count()))
+      await page.locator('.cam-placeholder button').click();
     await page.waitForFunction(() => window.fixtureReads > 0);
   }
   await Promise.all(pages.map((page, index) => present(page, codes[index])));
   await Promise.all(
     pages.map((page, index) =>
-      page.locator('.last-product h2').filter({ hasText: names[index] }).waitFor(),
+      toast(page).filter({ hasText: names[index] }).getByText('Ajouté · stock 1').waitFor(),
     ),
-  );
-  for (let index = 0; index < 2; index++)
-    assert.equal(await pages[index].locator('.last-product h2').innerText(), names[index]);
+  ).catch(async (error) => {
+    for (const page of pages)
+      console.log(
+        await page.locator('.scanner').innerText(),
+        await page.evaluate(() => window.fixtureReads),
+      );
+    throw error;
+  });
   assert.equal(offRequests, 0);
   // Force polling and delayed snapshots while the camera presentation stays held.
   slowRead = true;
@@ -214,8 +218,7 @@ try {
     pages.map((page) => page.evaluate(() => window.dispatchEvent(new Event('focus')))),
   );
   await new Promise((done) => setTimeout(done, 6000));
-  for (let index = 0; index < 2; index++) {
-    assert.equal(await pages[index].locator('.last-product h2').innerText(), names[index]);
+  for (let index = 0; index < 2; index++)
     assert.ok(
       await pages[index].evaluate(
         () =>
@@ -225,18 +228,18 @@ try {
             .some((t) => t.readyState === 'live'),
       ),
     );
-  }
   let snapshot = await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve });
-  for (const product of snapshot.products) assert.equal(product.quantity, 1);
+  for (const product of snapshot.products)
+    assert.equal(product.quantity, 1, 'held code counted once');
   // Scans never change manual shopping.
   for (const item of snapshot.shopping) assert.equal(item.quantity, 5);
   // A distinct new presentation on each camera works after the remote revision.
   await Promise.all(pages.map((page, index) => present(page, codes[1 - index])));
   await Promise.all(
     pages.map((page, index) =>
-      page
-        .locator('.last-product h2')
+      toast(page)
         .filter({ hasText: names[1 - index] })
+        .getByText('Ajouté · stock 2')
         .waitFor(),
     ),
   );
@@ -244,56 +247,54 @@ try {
   snapshot = await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve });
   for (const product of snapshot.products) assert.equal(product.quantity, 2);
   for (const item of snapshot.shopping) assert.equal(item.quantity, 5);
-  // Unknown: internal wait opens a manual form, preserving the live camera.
+  await Promise.all(pages.map((page) => present(page, null)));
+  // Unknown code while the shared OFF slot is busy: created nameless in « À compléter »,
+  // the camera stays live and the next code is counted.
   await present(pages[0], '7613034626844');
-  const form = pages[0].getByRole('dialog', { name: 'Nouveau code-barres' });
-  await form.getByText(/Le créneau partagé OFF est occupé/).waitFor();
-  await form.getByRole('button', { name: 'Fermer', exact: true }).click();
-  await present(pages[0], '3017620422003');
-  await pages[0].locator('.last-product h2').filter({ hasText: names[0] }).waitFor();
-  assert.equal(offRequests, 1);
-  await pages[0]
-    .locator('.lookup-indicator')
-    .getByText('Recherche OFF dans', { exact: true })
-    .waitFor();
+  await toast(pages[0]).getByText('Recherche sur Open Food Facts…').waitFor();
+  await present(pages[0], null);
+  await toast(pages[0])
+    .getByText(/Ajouté à « À compléter » · stock 1/)
+    .waitFor({ timeout: 40000 });
+  snapshot = await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve });
+  const unknown = snapshot.products.find((p) => p.barcode === '7613034626844');
+  assert.ok(unknown?.incomplete_since, 'unknown code waits in « À compléter »');
+  assert.equal(unknown.name, null);
+  assert.ok(offRequests >= 1);
   mkdirSync('test-results', { recursive: true });
-  await pages[0].screenshot({ path: 'test-results/scanner-off-cooldown.png' });
-  await pages[0].evaluate(() => {
-    document.documentElement.dataset.theme = 'dark';
-  });
-  await pages[0].setViewportSize({ width: 320, height: 844 });
-  assert.ok(await pages[0].evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await pages[0].screenshot({ path: 'test-results/scanner-off-cooldown-dark.png' });
-  await pages[0].setViewportSize({ width: 390, height: 844 });
+  await pages[0].screenshot({ path: 'test-results/scanner-unknown-local.png' });
   // The reply is lost after the commit: the intention stays "to check", is replayed
   // automatically with the same key, and the movement is counted once.
   const quantityOf = async (id) =>
     (await rpc(clients[0], 'get_reserve_snapshot', { p_reserve_id: reserve })).products.find(
       (p) => p.id === id,
     ).quantity;
+  await new Promise((done) => setTimeout(done, 1200));
   const beforeLost = await quantityOf(ids[1]);
   const firstLost = mutationKeys.length;
   dropMutation = true;
   let release;
   replayGate = { promise: new Promise((done) => (release = done)) };
-  await present(pages[0], '3274080005003');
-  await pages[0].locator('.topbar').getByText('Demande à vérifier', { exact: true }).waitFor();
-  await pages[0].getByRole('button', { name: 'Reprendre la demande', exact: true }).waitFor();
-  assert.equal(await pages[0].locator('.last-product[data-confirmed=true]').count(), 0);
+  await present(pages[0], codes[1]);
+  await pages[0].locator('.pill[data-kind=uncertain]:visible').waitFor();
+  await toast(pages[0]).getByText('À vérifier · reprise automatique').waitFor();
   // Replays are held here: until one is answered, nothing is shown as done.
   await pages[0].waitForTimeout(4500);
-  assert.equal(await pages[0].locator('.last-product[data-confirmed=true]').count(), 0);
+  assert.equal(
+    await toast(pages[0])
+      .getByText(/Ajouté · stock/)
+      .count(),
+    0,
+  );
   replayGate = null;
   release();
-  await pages[0].locator('.last-product h2').filter({ hasText: names[1] }).waitFor();
-  await pages[0].locator('.last-product[data-confirmed=true]').waitFor();
+  await toast(pages[0])
+    .getByText(`Ajouté · stock ${beforeLost + 1}`)
+    .waitFor();
   assert.equal(await quantityOf(ids[1]), beforeLost + 1);
   const replayed = mutationKeys.slice(firstLost);
   assert.ok(replayed.length >= 2, 'lost reply then replay');
   assert.equal(new Set(replayed).size, 1, 'one idempotency key for the lost scan');
-  await present(pages[0], '3017620422003');
-  await pages[0].locator('.last-product h2').filter({ hasText: names[0] }).waitFor();
-  assert.equal(offRequests, 1);
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(
@@ -305,7 +306,7 @@ try {
         localProductIdentityCorrect: true,
         heldBarcodeNoDoubleMovement: true,
         nextLocalScanWorks: true,
-        manualFallbackAndCameraLive: true,
+        unknownCodeToCompleteAndCameraLive: true,
         lostReceiptThenSameKeyResumeWithoutDoubleMovement: true,
         offKnownRequests: 0,
         unknownMockRequests: offRequests,

@@ -47,9 +47,8 @@ try {
     return route.continue();
   });
   await page.goto(origin + '/scripts/browser/core-mobile-harness.html');
-  const nav = page.locator('.mobile-nav');
-  const shopping = page.locator('.page-pane').nth(2);
-  const scanner = page.locator('.page-pane').nth(1);
+  const nav = page.getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ });
+  const shopping = page.locator('.app-main > div').nth(1);
   const state = () => page.evaluate(() => window.fixture.state());
   const fits = async () =>
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -57,7 +56,7 @@ try {
     shopping
       .locator('.shopping-row')
       .filter({ has: page.locator('.shopping-item-name strong', { hasText: name }) });
-  await nav.getByRole('button', { name: 'À acheter' }).click();
+  await nav.getByRole('button', { name: /^Courses/ }).click();
   const entry = shopping.getByRole('textbox', { name: 'Rechercher ou ajouter un article' });
   await entry.fill('barilla');
   await shopping.getByRole('button', { name: /Penne rigate.*Associer ce produit/ }).click();
@@ -118,81 +117,12 @@ try {
   await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
   await dialog.waitFor({ state: 'detached' });
   await fits();
-  await entry.fill('Coca-Cola');
-  await shopping.getByRole('button', { name: /Coca-Cola Original.*Associer ce produit/ }).click();
-  await nav.getByRole('button', { name: 'Scanner', exact: true }).click();
-  await scanner.getByRole('button', { name: 'Activer la caméra', exact: true }).click();
-  await page.waitForFunction(() => window.fixtureReads > 0);
-  await page.evaluate(() => {
-    window.keptVideo = document.querySelector('video');
-    window.keptTrack = window.keptVideo.srcObject.getVideoTracks()[0];
-    window.fixtureBarcode = '8076802085738';
-  });
-  await scanner.locator('.last-product h2').getByText('Penne rigate', { exact: true }).waitFor();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 4);
-  await scanner.getByRole('button', { name: 'Augmenter la quantité du dernier scan' }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 5);
-  assert.equal(
-    await scanner.locator('.sr-only[role=status]').textContent(),
-    'Penne rigate · +1 · emballage ajouté · 4 en stock',
-  );
-  await scanner.getByRole('button', { name: 'Annuler la dernière opération' }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 3);
-  await scanner.getByRole('button', { name: 'Scanner à nouveau', exact: true }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 4);
-  assert(
-    await page.evaluate(
-      () =>
-        document.querySelector('video') === window.keptVideo &&
-        window.keptTrack.readyState === 'live',
-    ),
-  );
-  // Continue resumes recognition without treating a held code as withdrawal.
-  await scanner.getByRole('button', { name: 'Continuer à scanner' }).click();
-  const reads = await page.evaluate(() => window.fixtureReads);
-  await page.waitForFunction((n) => window.fixtureReads > n + 6, reads);
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 4);
-  await page.evaluate(() => (window.fixtureBarcode = '5449000000996'));
-  await scanner
-    .locator('.last-product h2')
-    .getByText('Coca-Cola Original', { exact: true })
-    .waitFor();
-  assert.equal((await state()).products.find((p) => p.id === 'off-cola').quantity, 3);
-  // Scans never change manual shopping (phase 1 of the redesign).
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').quantity, 1);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, false);
-  await fits();
-  // Ready/confirmed/repeat/manual remain reachable above the bottom navigation.
-  const manual = await scanner.locator('.manual-code summary').boundingBox();
-  const bottom = await nav.boundingBox();
-  assert(
-    manual.y + manual.height <= bottom.y,
-    `Manual entry below navigation: ${JSON.stringify({ manual, bottom })}`,
-  );
-  await scanner.getByRole('button', { name: 'Retirer', exact: true }).click();
-  await scanner.getByRole('button', { name: 'Scanner à nouveau', exact: true }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'off-cola').quantity, 2);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, false);
-  assert.equal(await scanner.locator('.scan-correction > strong').textContent(), '−1');
-  await scanner.locator('.manual-code summary').click();
-  await scanner.locator('#barcode').fill('1234567890128');
-  await scanner.getByRole('button', { name: 'Valider', exact: true }).click();
-  await dialog.locator('[name=name]').fill('Inconnu retrait');
-  await dialog.locator('[name=quantity]').fill('2');
-  await dialog.getByRole('button', { name: 'Créer sans retrait', exact: true }).click();
-  assert.equal((await state()).products.find((p) => p.name === 'Inconnu retrait').quantity, 2);
-  assert.equal(await scanner.locator('.scan-correction').count(), 0);
-  await nav.getByRole('button', { name: 'Stock', exact: true }).click();
-  assert.equal(await page.evaluate(() => window.keptTrack.readyState), 'ended');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const theme of ['light', 'maison', 'maison-night']) {
-    await page.evaluate((value) => (document.documentElement.dataset.theme = value), theme);
-    await nav.getByRole('button', { name: 'À acheter' }).click();
-    await fits();
-  }
+  // The shopping draft survives a language switch made in Settings (EN labels after).
+  await nav.getByRole('button', { name: /^Stock/ }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('combobox', { name: 'Langue' }).selectOption('en');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await nav.getByRole('button', { name: /^Shopping/ }).click();
   await shopping.getByRole('textbox', { name: 'Search or add an item' }).fill('draft');
   await fits();
   // Permission failures retain manual entry and never create a stock movement.
@@ -206,18 +136,21 @@ try {
     };
   });
   await denied.goto(origin + '/scripts/browser/core-mobile-harness.html');
-  await denied.locator('.mobile-nav').getByRole('button', { name: 'Scanner', exact: true }).click();
-  await denied.getByRole('button', { name: 'Activer la caméra', exact: true }).click();
+  // With Chrome's fake permission UI the scanner may try the camera by itself.
+  const start = denied.getByRole('button', { name: /^(Activer|Reprendre) la caméra$/ });
+  await start.waitFor();
+  if (!(await denied.locator('.cam-error').count())) await start.click();
   await denied
-    .locator('.camera-error')
+    .locator('.cam-error')
     .getByText(/Caméra refusée/)
     .waitFor();
-  await denied.locator('.manual-code summary').click();
-  assert(await denied.locator('#barcode').isVisible());
+  await denied.getByRole('button', { name: 'Saisir un code', exact: true }).click();
+  assert(await denied.getByRole('textbox', { name: 'Code-barres' }).isVisible());
+  assert.equal(await denied.evaluate(() => window.fixture.requests.length), 0);
   await denied.close();
   assert.deepEqual(errors, []);
   console.log(
-    'PASS shopping/scanner: explicit links and free text, accumulation, check/quantities/delete/clear, failed persistence, replenishment, real camera lifecycle with synthetic decoder, held/continue/repeat, absolute correction/undo, linked-shopping reduction, explicit Remove and unknown fallback, 320px controls, EN/themes/reduced motion. No physical optics or hosted services.',
+    'PASS shopping: explicit links and free text, accumulation, check/quantities/delete/clear, failed persistence, replenishment, 320px controls, draft kept across a language switch; camera refusal keeps manual entry without any write. The scanning session itself is the scanner suite.',
   );
 } finally {
   await browser?.close();

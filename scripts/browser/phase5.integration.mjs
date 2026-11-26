@@ -154,19 +154,27 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.message));
+  /** The app opens on the scanner: the stock (and the settings button) is one tab away. */
+  async function stock(target = page) {
+    await target
+      .getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ })
+      .getByRole('button', { name: /^Stock/ })
+      .click();
+    await target.getByRole('heading', { name: 'Stock', exact: true }).waitFor();
+  }
   async function login(user) {
     await page.getByLabel('Email', { exact: true }).fill(user.email);
     await page.getByLabel('Mot de passe', { exact: true }).fill(user.password);
     await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-    await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
+    await stock();
   }
   async function settings() {
     await page.getByRole('button', { name: 'Réglages', exact: true }).click();
-    await page.getByText('Compte et réserve', { exact: true }).click();
+    await page.getByRole('heading', { name: 'Compte et réserve', exact: true }).waitFor();
   }
   async function closeSettings() {
-    await page.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: /^(Retour|Back)$/ }).click();
+    await page.getByRole('heading', { name: 'Stock', exact: true }).waitFor();
   }
   async function snapshot() {
     return request(
@@ -182,12 +190,10 @@ try {
   const pantryBeforeLanguage = await snapshot();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByLabel('Langue', { exact: true }).selectOption('en');
-  await page.getByText('Account and pantry', { exact: true }).click();
   await page.getByRole('heading', { name: 'Pantry backup' }).waitFor();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('heading', { name: 'Your stock' }).waitFor();
+  await closeSettings();
   await page.reload();
-  await page.getByRole('heading', { name: 'Your stock' }).waitFor();
+  await stock();
   assert.equal(
     await page.evaluate(() => localStorage.getItem('app-reserve.auth.v1')),
     authBeforeLanguage,
@@ -223,17 +229,17 @@ try {
   // Cached shell + private read after complete navigation with no network.
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
-  await page.getByText(/Hors ligne · consultation uniquement/).waitFor();
+  await stock();
+  await page.locator('.pill[data-kind=offline]:visible').waitFor();
   assert.equal(
-    await page.getByRole('button', { name: 'Ajouter un produit', exact: true }).isDisabled(),
+    await page.getByRole('button', { name: 'Ajouter un Riz fictif', exact: true }).isDisabled(),
     true,
   );
   await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: /À acheter/ })
+    .getByRole('navigation', { name: 'Navigation principale' })
+    .getByRole('button', { name: /^Courses/ })
     .click();
-  await page.getByRole('heading', { name: /acheter/ }).waitFor();
+  await page.getByRole('heading', { name: 'Courses', exact: true }).waitFor();
   assert.equal(
     await page.getByRole('checkbox', { name: 'Cocher Riz fictif', exact: true }).isDisabled(),
     true,
@@ -246,22 +252,26 @@ try {
     localStorage.setItem(key, JSON.stringify(session));
   });
   await page.reload();
-  await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
+  await stock();
   // Let Auth finish its actual network retries: an unavailable refresh is not logout.
   await page.waitForTimeout(32_000);
+  // Auth may remount the app (back on the scanner): the private copy stays consultable.
+  await page.locator('.pill[data-kind=offline]:visible').waitFor();
+  await stock();
   assert.equal(
-    await page.getByRole('heading', { name: 'Votre stock' }).isVisible(),
+    await page.getByRole('heading', { name: 'Stock', exact: true }).isVisible(),
     true,
     'Expired offline session remains consultable after Auth retries',
   );
   await context.setOffline(false);
   // The locked SDK keeps a failed refresh in a 60s cooldown. Keep the copy
   // visible throughout, then require a real successful authenticated refresh.
-  await page.getByText('Synchronisé', { exact: true }).waitFor({ timeout: 75_000 });
+  // Back online and writable: the status pill disappears (nothing shown when all is well).
+  await page.waitForFunction(() => !document.querySelector('.pill'), null, { timeout: 75_000 });
   // A second open page must drop private memory when logout is broadcast.
   const second = await context.newPage();
   await second.goto(origin);
-  await second.getByRole('heading', { name: 'Votre stock' }).waitFor();
+  await stock(second);
   await settings();
   await page.getByLabel('Langue', { exact: true }).selectOption('en');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
@@ -282,12 +292,13 @@ try {
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Language', { exact: true }).selectOption('fr');
-  await closeSettings();
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await login(other);
   assert.equal(await page.getByText('Riz fictif', { exact: true }).count(), 0);
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
+  await stock();
   assert.equal(await page.getByText('Riz fictif', { exact: true }).count(), 0);
   await settings();
   const offlineLogoutReload = page.waitForEvent('framenavigated', {

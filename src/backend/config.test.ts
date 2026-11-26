@@ -53,3 +53,18 @@ it('isolates persistent Auth sessions per Cloud project while retaining existing
   );
   expect(authStorageKey(remote)).toBe(authStorageKey(remote + '/'));
 });
+
+it('phone mode: the local stack behind phone:serve on a private address, never a hosted project', () => {
+  expect(backendEnvironmentError('phone', env('https://192.168.31.8:4443'))).toBeNull();
+  expect(backendEnvironmentError('phone', env('https://10.0.0.2:4443'))).toBeNull();
+  for (const url of [
+    remote,
+    'http://192.168.31.8:4443',
+    'https://192.168.31.8',
+    'https://8.8.8.8:4443',
+    'https://127.0.0.1:4443',
+    'https://192.168.31.8:4443/rest/v1',
+  ])
+    expect(backendEnvironmentError('phone', env(url))).toBeTruthy();
+  expect(backendEnvironmentError('phone', env('https://192.168.31.8:4443', 'sb_secret_x'))).toBeTruthy();
+});

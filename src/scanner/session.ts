@@ -127,11 +127,19 @@ export class ScanSession {
       this.listeners.delete(listener);
     };
   };
+  /**
+   * Stops listening to the store and aborts lookups. The screen calls attach() again when it
+   * mounts again (React StrictMode mounts effects twice in development).
+   */
   dispose() {
     this.disposed = true;
     this.unsubscribe?.();
+    this.unsubscribe = null;
     this.lookups.forEach((controller) => controller.abort());
-    this.listeners.clear();
+  }
+  attach() {
+    this.disposed = false;
+    this.unsubscribe ??= this.options.store.subscribe(() => this.watch());
   }
   private derive(): SessionView {
     return {

@@ -200,6 +200,8 @@ b {
 /* Fields. Inputs are at least 16 px so iOS never zooms. */
 label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 6px;
   font-weight: 600;
   font-size: var(--text-sm);
@@ -214,6 +216,7 @@ textarea {
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
+  min-width: 0;
   font-size: max(16px, var(--text-md));
   font-weight: 400;
 }
@@ -317,7 +320,8 @@ details > summary::-webkit-details-marker {
 .sb-product-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* Packaging photos keep their text: no crop. */
+  object-fit: contain;
 }
 .sb-product-media svg {
   width: 22px;
@@ -378,6 +382,7 @@ dialog.modal {
   background: var(--bg);
   color: var(--ink);
   box-shadow: var(--shadow);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

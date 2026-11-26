@@ -63,6 +63,7 @@ export default function App({
       }),
   );
   useEffect(() => {
+    session.attach();
     const params = new URLSearchParams(location.search);
     if (params.get('mode') === 'remove') session.setMode(-1);
     if (params.has('page') || params.has('mode')) history.replaceState(null, '', location.pathname);
@@ -129,7 +130,7 @@ export default function App({
             openIncomplete={setCompleteId}
           />
         )}
-        <div hidden={page !== 'stock'}>
+        <div hidden={page !== 'stock'} className="screen-stock">
           <StockScreen
             state={state}
             view={view}
@@ -148,7 +149,7 @@ export default function App({
             openScanner={() => go('scanner')}
           />
         </div>
-        <div hidden={page !== 'courses'} className="page">
+        <div hidden={page !== 'courses'} className="page screen-courses">
           <header className="page-heading">
             <img src="/logo.png" width="36" height="36" alt="" />
             <h1>{t('Courses')}</h1>

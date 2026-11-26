@@ -2,7 +2,6 @@ import { mountFixtureApp } from './fixture-app';
 import type { State } from '../../src/model';
 import { parseOffProduct, type ProductProvider } from '../../src/productInfo';
 import '../../src/ui/app.css';
-import '../../src/theme.css';
 declare global {
   interface Window {
     calls: string[];

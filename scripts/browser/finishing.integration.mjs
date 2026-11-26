@@ -84,34 +84,40 @@ try {
   await page.getByLabel('Password', { exact: true }).fill('');
   await page.screenshot({ path: resolve(captures, 'authentication-en-375.png') });
   await page.goto(origin + '/scripts/browser/finishing-harness.html');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.getByRole('button', { name: /^Stock/ }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await dialog.locator('.settings-more > summary').click();
+  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await page.setViewportSize({ width: 320, height: 568 });
-  // JSON export only (restoration was retired): the settings fit at 320 px in every theme.
-  await dialog.getByRole('button', { name: 'Export pantry JSON', exact: true }).waitFor();
+  // JSON export only (restoration was retired): the settings fit at 320 px in both palettes.
+  await page.getByRole('button', { name: 'Export pantry JSON', exact: true }).waitFor();
   await fits();
-  for (const theme of ['light', 'maison', 'maison-night']) {
-    await dialog.locator(`input[name=theme][value="${theme}"]`).check();
+  for (const palette of ['bleu', 'terracotta']) {
+    await page.locator(`input[name=palette][value="${palette}"]`).check();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.palette ?? 'terracotta'),
+      palette,
+    );
     await fits();
   }
-  await dialog.locator('input[name=theme][value=light]').check();
   await page.setViewportSize({ width: 320, height: 812 });
-  await dialog.evaluate((d) => {
-    d.scrollTop = d.querySelector('.backup-settings').offsetTop - 20;
-  });
+  await page.locator('.backup-settings').scrollIntoViewIfNeeded();
   await page.screenshot({ path: resolve(captures, 'backup-en-320.png') });
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  // Nothing is shown while all is well; one pill when it is not.
+  assert.equal(await page.locator('.pill').count(), 0);
   await page.evaluate(() => window.finishingFixture.offline());
-  await page.locator('.local-button[data-state=offline]').waitFor();
-  assert(await page.getByText('Offline · read only', { exact: true }).isVisible());
+  await page.locator('.pill[data-kind=offline]:visible').waitFor();
+  assert(await page.getByText('Offline · read only', { exact: true }).first().isVisible());
   await fits();
   await page.evaluate(() => window.finishingFixture.uncertain());
-  await page.locator('.local-button[data-state=pending]').waitFor();
+  await page.locator('.pill[data-kind=uncertain]:visible').click();
   await page.getByRole('button', { name: 'Resume request', exact: true }).waitFor();
   await fits();
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: resolve(captures, 'uncertain-en-375.png') });
+  await page.keyboard.press('Escape');
   // Exercise the update host's presentation without building another worker pair.
   // This fixture does not activate a worker or bypass production update guards.
   await page.evaluate(async () => {
@@ -125,7 +131,7 @@ try {
   await update.waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
   console.log(
-    'Finishing: Auth drafts, keyboard/focus, EN settings at 320px, three appearances, offline and uncertain recovery passed. Four representative captures; no remote requests.',
+    'Finishing: Auth drafts, keyboard/focus, EN settings at 320px, both palettes, status pill offline and uncertain with resume passed. Four representative captures; no remote requests.',
   );
 } finally {
   await browser?.close();

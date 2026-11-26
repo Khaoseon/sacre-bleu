@@ -93,21 +93,25 @@ try {
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   // The signed-in app runs on the in-memory reserve fixture (same origin, same preferences).
   await page.goto(origin + '/scripts/browser/polish-harness.html');
-  await page.getByRole('heading', { name: 'Your stock' }).waitFor();
+  // The app opens on the scanner; Stock holds the settings button.
+  const nav = page.getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ });
+  await nav.getByRole('button', { name: /^Stock/ }).click();
+  await page.getByRole('heading', { name: 'Stock', exact: true }).waitFor();
   const before = await page.evaluate(() => JSON.stringify(window.fixture.state()));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await lang().selectOption('fr');
-  await page.getByRole('heading', { name: 'Préférences', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Réglages', exact: true }).waitFor();
   await fits();
   await lang().selectOption('en');
-  await page.getByRole('heading', { name: 'Preferences', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await fits();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('button', { name: 'Add a product', exact: true }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  // A search without result offers to create the product; the form keeps its draft.
+  await page.getByRole('textbox', { name: 'Search for a product' }).fill('Zzz');
+  await page.getByRole('button', { name: 'Add “Zzz” to the stock' }).click();
   await page.getByLabel('Product name', { exact: true }).fill(' ');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Give the product a name.', { exact: true }).last().waitFor();
-  // Optional fields are intentionally collapsed in the V1.1 progressive editor.
   await page.getByText('Product information', { exact: true }).click();
   await page.locator('[name="brand"]').fill('Ma marque');
   await page.locator('[name="category"]').selectOption('category-legumineuses');
@@ -124,28 +128,25 @@ try {
   await page.getByRole('button', { name: 'Fermer', exact: true }).click();
   // Switching language must retain the dirty draft until an explicit discard.
   await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
+  await page.getByRole('textbox', { name: 'Rechercher un produit' }).fill('');
   assert.equal(
     await page.evaluate(() => JSON.stringify(window.fixture.state())),
     before,
     'Language changes never mutate inventory',
   );
-  const nav = page.getByRole('navigation', { name: 'Navigation mobile' });
-  await nav.getByRole('button', { name: 'À acheter' }).click();
+  await nav.getByRole('button', { name: /^Courses/ }).click();
   await page.getByLabel('Rechercher ou ajouter un article').fill('Ma saisie en cours');
+  await nav.getByRole('button', { name: /^Stock/ }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await lang().selectOption('en');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await nav.getByRole('button', { name: /^Shopping/ }).click();
   assert.equal(await page.getByLabel('Search or add an item').inputValue(), 'Ma saisie en cours');
   await fits();
-  await page
-    .getByRole('navigation', { name: 'Mobile navigation' })
-    .getByRole('button', { name: 'Scanner' })
-    .click();
+  await nav.getByRole('button', { name: 'Scanner' }).click();
   await page.getByRole('button', { name: 'Enable camera' }).waitFor();
+  await page.getByRole('button', { name: 'Remove', exact: true }).waitFor();
   await fits();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await fits();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.goto(origin);
   await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem('app-reserve.language.v1')), 'en');

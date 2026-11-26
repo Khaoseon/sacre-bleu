@@ -289,6 +289,14 @@ describe('scan session', () => {
     expect(f.stock('penne')).toBe(5);
     expect(f.session.getSnapshot().current).toMatchObject({ wanted: 2, confirmed: 2 });
   });
+  it('survives an unmount and remount of its screen (StrictMode)', async () => {
+    const f = await setup();
+    f.session.dispose();
+    f.session.attach();
+    f.session.present(PENNE);
+    await tick();
+    expect(f.stock('penne')).toBe(4);
+  });
   it('the mode is remembered on the device and splits groups', async () => {
     const f = await setup();
     f.session.present(PENNE);

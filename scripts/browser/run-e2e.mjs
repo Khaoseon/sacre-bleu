@@ -9,20 +9,21 @@ import { resolve } from 'node:path';
 const harness = (file, engines = ['chromium']) => ({ file, engines, stack: false });
 const stack = (file, engines = ['chromium']) => ({ file, engines, stack: true });
 const both = ['chromium', 'webkit'];
-// WebKit runs where the suite needs neither CDP touch input nor Chrome's fake camera.
+// WebKit runs where the suite needs no CDP touch input; its camera is a stub track
+// (camera-fixture.mjs) because Playwright's Windows WebKit has no MediaStream.
 // phase5 stays on Chrome: Playwright WebKit cannot intercept its dropped restore response.
 const suites = [
+  // Phase 3b acceptance: the continuous scanning session and the visual system.
+  harness('scanner', both),
+  harness('visual', both),
   harness('foundations', both),
   harness('finishing', both),
   harness('i18n', both),
   harness('off', both),
   harness('photos', both),
   harness('updates', both),
-  harness('navigation'),
   harness('polish'),
   harness('shop-scanner'),
-  harness('motion'),
-  harness('maison'),
   stack('phase5'),
   stack('two-scanners'),
   // Phase 2 acceptance: latency, held replies, refusals, reload, polling cost, propagation.
