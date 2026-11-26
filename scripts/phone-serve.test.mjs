@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { assetPath, options, proxied } from './phone-serve.mjs';
+import { phoneDir } from './phone-dir.mjs';
 
 test('aucune écoute publique ou implicite, seulement des IPv4 privées explicites', () => {
   const args = [
@@ -54,6 +55,14 @@ test('seules les routes Supabase partent vers la pile locale', () => {
     assert.equal(proxied(path), false, path);
   assert.equal(
     options(['--host', '192.168.1.10', '--allow', '192.168.1.11']).cert,
-    '.phone/server.crt',
+    resolve(phoneDir(), 'server.crt'),
+  );
+});
+test('le dossier de recette (clé privée de l’autorité) est toujours hors du dépôt', () => {
+  const repository = resolve('.');
+  assert.throws(() => phoneDir({ SACRE_BLEU_RECETTE: resolve('.phone') }, repository));
+  assert.throws(() => phoneDir({ SACRE_BLEU_RECETTE: repository }, repository));
+  assert.doesNotThrow(() =>
+    phoneDir({ SACRE_BLEU_RECETTE: resolve('..', 'ailleurs') }, repository),
   );
 });

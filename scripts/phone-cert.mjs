@@ -1,10 +1,25 @@
 // Phone recipe: a local certificate authority and a server certificate for the PC's private
-// IP, made with OpenSSL (shipped with Git for Windows). Everything stays in .phone/ (ignored
-// by Git). Only .phone/sacre-bleu-ca.crt goes to the phones; the keys never leave the PC.
+// IP, made with OpenSSL (shipped with Git for Windows). Everything lives OUTSIDE the
+// repository (scripts/phone-dir.mjs, default ~/.sacre-bleu-recette). Only the authority's
+// public certificate goes to the phones; the private keys never leave the PC.
+//
+// The authority is name-constrained (critical nameConstraints): it can only vouch for
+// private IPv4 addresses (10/8, 172.16/12, 192.168/16) and for no DNS name or e-mail, so
+// even if its key leaked it could not impersonate any public website.
 //   npm run phone:cert -- --host 192.168.1.10
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { phoneDir } from './phone-dir.mjs';
+
+export const NAME_CONSTRAINTS = [
+  'critical',
+  'permitted;IP:10.0.0.0/255.0.0.0',
+  'permitted;IP:172.16.0.0/255.240.0.0',
+  'permitted;IP:192.168.0.0/255.255.0.0',
+  'permitted;DNS:recette.invalid',
+  'permitted;email:recette.invalid',
+].join(',');
 
 const args = process.argv.slice(2);
 const host = args[args.indexOf('--host') + 1];
@@ -15,7 +30,7 @@ const privateIp = (ip) => {
 };
 if (args.indexOf('--host') < 0 || !privateIp(host))
   throw new Error('Usage : npm run phone:cert -- --host IP_PRIVÉE_DU_PC');
-const dir = resolve('.phone');
+const dir = phoneDir();
 mkdirSync(dir, { recursive: true });
 const file = (name) => resolve(dir, name);
 const openssl = (...params) =>
@@ -39,10 +54,12 @@ if (!existsSync(file('sacre-bleu-ca.key'))) {
     'basicConstraints=critical,CA:TRUE,pathlen:0',
     '-addext',
     'keyUsage=critical,keyCertSign,cRLSign',
+    '-addext',
+    `nameConstraints=${NAME_CONSTRAINTS}`,
     '-out',
     file('sacre-bleu-ca.crt'),
   );
-  console.log('Autorité créée : .phone/sacre-bleu-ca.crt (à installer sur les téléphones).');
+  console.log(`Autorité créée : ${file('sacre-bleu-ca.crt')} (à installer sur les téléphones).`);
 }
 writeFileSync(
   file('server.ext'),
@@ -54,13 +71,14 @@ writeFileSync(
   ].join('\n'),
 );
 openssl('genrsa', '-out', file('server.key'), '2048');
+// The subject is not a host name: only the IP in subjectAltName identifies the server.
 openssl(
   'req',
   '-new',
   '-key',
   file('server.key'),
   '-subj',
-  `/CN=${host}`,
+  '/O=Sacre bleu/CN=Serveur de recette',
   '-out',
   file('server.csr'),
 );
@@ -85,4 +103,4 @@ openssl(
 );
 // The local Edge function must accept this origin for the Open Food Facts lookup.
 writeFileSync(file('functions.env'), `OFF_ALLOWED_ORIGINS=https://${host}:4443\n`);
-console.log(`Certificat serveur pour ${host} : .phone/server.crt et .phone/server.key.`);
+console.log(`Certificat serveur pour ${host} dans ${dir}.`);

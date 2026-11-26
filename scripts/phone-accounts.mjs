@@ -1,11 +1,13 @@
 // Phone recipe: two accounts sharing one reserve, on the LOCAL Supabase stack only.
-// Synthetic e-mail addresses; the passwords are written to .phone/comptes.txt (ignored by
-// Git) and printed once. Running it again keeps the accounts and resets their passwords.
+// Synthetic e-mail addresses; the passwords are written to comptes.txt in the recipe folder
+// (outside the repository, scripts/phone-dir.mjs) and printed once. Running it again keeps the accounts and resets their passwords.
 //   npm run phone:accounts
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
+import { phoneDir } from './phone-dir.mjs';
 import pg from 'pg';
 
 const run = spawnSync(
@@ -76,7 +78,10 @@ try {
 } finally {
   await sql.end();
 }
-mkdirSync('.phone', { recursive: true });
+const dir = phoneDir();
+mkdirSync(dir, { recursive: true });
 const text = accounts.map((a) => `${a.email}  ${a.password}`).join('\n') + '\n';
-writeFileSync('.phone/comptes.txt', text);
-console.log('Comptes de recette (pile locale, aussi dans .phone/comptes.txt) :\n' + text);
+writeFileSync(resolve(dir, 'comptes.txt'), text);
+console.log(
+  `Comptes de recette (pile locale, aussi dans ${resolve(dir, 'comptes.txt')}) :\n` + text,
+);

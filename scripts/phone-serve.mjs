@@ -6,7 +6,7 @@
 //   http://IP:4080/sacre-bleu-ca.crt  the public certificate of the local authority, to
 //                          install it on the phones (nothing else is served over HTTP).
 //   npm run phone:serve -- --host IP_PC --allow IP_IPHONE --allow IP_SAMSUNG
-//     [--cert .phone/server.crt --key .phone/server.key]
+//     [--cert server.crt --key server.key]   (default: the recipe folder, scripts/phone-dir.mjs)
 import { createServer } from 'node:https';
 import { createServer as createPlainServer, request as forward } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
@@ -14,9 +14,10 @@ import { readFileSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { phoneDir } from './phone-dir.mjs';
 
 const usage =
-  'Usage : npm run phone:serve -- --host IP_PC --allow IP_TELEPHONE [--allow IP_SECOND_TELEPHONE] [--cert .phone/server.crt --key .phone/server.key]';
+  'Usage : npm run phone:serve -- --host IP_PC --allow IP_TELEPHONE [--allow IP_SECOND_TELEPHONE] [--cert server.crt --key server.key]';
 export function options(args) {
   const values = new Map();
   for (let i = 0; i < args.length; i += 2) {
@@ -30,8 +31,8 @@ export function options(args) {
     values.set(args[i], [...(values.get(args[i]) ?? []), args[i + 1]]);
   }
   const host = values.get('--host')?.[0];
-  const cert = values.get('--cert')?.[0] ?? '.phone/server.crt';
-  const key = values.get('--key')?.[0] ?? '.phone/server.key';
+  const cert = values.get('--cert')?.[0] ?? resolve(phoneDir(), 'server.crt');
+  const key = values.get('--key')?.[0] ?? resolve(phoneDir(), 'server.key');
   const allowed = values.get('--allow') ?? [];
   const privateIp = (ip) => {
     if (!ip || !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return false;
@@ -172,7 +173,7 @@ async function main() {
     },
   );
   // Only the authority's public certificate over plain HTTP, to install it once.
-  const authority = await readFile('.phone/sacre-bleu-ca.crt').catch(() => null);
+  const authority = await readFile(resolve(phoneDir(), 'sacre-bleu-ca.crt')).catch(() => null);
   const plain = createPlainServer((request, response) => {
     if (!allowed(request) || !authority || request.url !== '/sacre-bleu-ca.crt') {
       response.writeHead(404).end();
