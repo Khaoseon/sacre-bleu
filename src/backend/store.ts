@@ -805,9 +805,10 @@ export class SharedPantryStore {
               failure.code === '40001' ? failure.message : this.view.scanInvalidation,
           }),
     });
-    this.resolve(intent.id, false);
+    // The caller learns the refusal once the confirmed state has been read again.
     await this.refresh();
     this.publish({ error: message });
+    this.resolve(intent.id, false);
   }
   /**
    * One tap on ±: joins the batch not sent yet (one delta per product), or starts the next one.
@@ -887,6 +888,22 @@ export class SharedPantryStore {
     this.publish({ ...this.derive(), error: this.restingError(), notice: '' });
     this.kick();
     return settled;
+  }
+  /**
+   * Sends grouped taps without waiting for the window and resolves once the queue is empty:
+   * true when everything was confirmed, false at the first refusal or intention left
+   * without an answer (it stays journaled). For leaving a screen, and for tests.
+   */
+  async flush(): Promise<boolean> {
+    while (!this.disposed && this.queue.length) {
+      if (!this.readOnce || this.journalBroken || !this.connected()) return false;
+      const head = this.queue[0];
+      this.taps.delete(head.id);
+      const settled = this.wait(head.id);
+      this.kick();
+      if (!(await settled)) return false;
+    }
+    return !this.disposed;
   }
   /** Sends the first intention now (an uncertain one is replayed with its key). */
   resume = async (): Promise<boolean> => {

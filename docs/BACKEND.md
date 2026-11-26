@@ -59,7 +59,7 @@ A product is in alert when `minimum` is set and `quantity < minimum`; its automa
 
 ### Receipts and refusals
 
-A receipt carries `revision` and `changes`: changed `products` (snapshot shape), their `marks` (exactly the current mark of each listed product, none when absent), changed `shopping` and `categories`, and removed ids. A client that knows revision N applies the receipt of revision N+1 directly; otherwise it reads the snapshot. A replay returns the historical receipt.
+A receipt carries `revision` and `changes`: changed `products` (snapshot shape), their `marks` (exactly the current mark of each listed product, none when absent), changed `shopping` and `categories`, and removed ids. A client that knows revision N applies the receipt of revision N+1 directly; a known revision at or after the receipt already contains it; otherwise it reads the snapshot. A replay returns the historical receipt. The client polls `get_reserve_revision` and reads the snapshot only when it moved ([SPEC.md](SPEC.md)).
 
 Refusals keep their SQLSTATE class and carry a stable code as message (`product_not_found`, `stock_insufficient`, `barcode_taken`, `invalid_payload`, `category_not_found`…). Conflicts (`scan_stale`, `photo_stale`, `not_in_alert`, `manual_line`) travel as SQLSTATE `PGRST` so PostgREST answers HTTP 409 with JSON code `40001` without retrying. The client maps codes to texts in [errors.ts](../src/backend/errors.ts).
 
@@ -73,7 +73,7 @@ Receipts and scan records older than 30 days are purged as writes happen: the id
 
 - `supabase/tests/database/`: pgTAP (authorization, grants, constraints, every refusal code, receipts, categories, computed list, put-away, retention).
 - `scripts/backend/concurrency.integration.mjs`: overlapping real connections (concurrent deltas, withdrawals, idempotency races, stale corrections, put-away against a scan, member limit).
-- `scripts/backend/contract.scenarios.ts`: one list of business scenarios run against the in-memory backend of the browser fixtures (`npm test`) and against the local SQL (`npm run test:db:api`).
+- `scripts/backend/contract.scenarios.ts`: one list of business scenarios run against the in-memory backend of the browser fixtures (`npm test`) and against the local SQL (`npm run test:db:api`), including that every receipt applied to snapshot N gives snapshot N+1 (`src/backend/receipts.ts`), `get_reserve_revision`, and `request_expired` after the 30-day purge.
 - Auth/API and shared SDK tests cover sessions, outsiders, mail confirmation and the HTTP shape of refusals.
 
 After a migration: `npm run db:reset`, then `npm run test:db`, `npm run test:db:concurrency`, `npm run test:db:api`, then `npm run db:types`. Never edit generated types by hand or run fixtures against a hosted project.

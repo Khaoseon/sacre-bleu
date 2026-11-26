@@ -7,7 +7,7 @@
 
 Sacré bleu is a private, installable web app that two people use to track the same household pantry: what is left, what was just scanned, and what to buy next. The interface is in French (default) and English, designed for a phone beside the cupboard.
 
-**Status: redesign in progress.** Phase 0 (cleanup and foundations) is done on the `refonte` branch. The decisions that drive the next phases are in [docs/refonte/DECISIONS.md](docs/refonte/DECISIONS.md); the audit behind them is [docs/refonte/AUDIT.md](docs/refonte/AUDIT.md).
+**Status: redesign in progress.** Phases 0 (cleanup), 1 (consolidated backend) and 2 (fluid writes) are done on the `refonte` branch. The decisions that drive the next phases are in [docs/refonte/DECISIONS.md](docs/refonte/DECISIONS.md); the audit behind them is [docs/refonte/AUDIT.md](docs/refonte/AUDIT.md).
 
 ## What it does today
 
@@ -22,7 +22,7 @@ There is no demo or local-only mode: the app always works on a shared reserve.
 
 ## How it is built
 
-React and strict TypeScript in a Vite PWA. Supabase provides Auth, PostgreSQL and one Edge Function (Open Food Facts lookup); Cloudflare Pages serves the static frontend. Synchronization polls every 5 seconds.
+React and strict TypeScript in a Vite PWA. Supabase provides Auth, PostgreSQL and one Edge Function (Open Food Facts lookup); Cloudflare Pages serves the static frontend. Synchronization polls the reserve revision every 4 seconds and downloads the snapshot only when it changed.
 
 - PostgreSQL arbitrates shared changes: every shared write is an authorized RPC (`mutate_reserve`), serialized per reserve, idempotent by request UUID.
 - RLS protects reads; privileged functions have explicit grants and an empty `search_path`.

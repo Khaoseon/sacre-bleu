@@ -310,10 +310,6 @@ export const catalog = {
     fr: 'Open Food Facts et ses contributeurs',
     en: 'Open Food Facts and its contributors',
   },
-  'Réserve privée · actualisation toutes les 5 s.': {
-    fr: 'Réserve privée · actualisation toutes les 5 s.',
-    en: 'Private pantry · refresh every 5 s.',
-  },
   partagée: { fr: 'partagée', en: 'shared' },
   'Navigation mobile': { fr: 'Navigation mobile', en: 'Mobile navigation' },
   Annuler: { fr: 'Annuler', en: 'Cancel' },
@@ -980,10 +976,6 @@ export const catalog = {
     fr: 'Ce lien est invalide ou expiré. Rouvrez le lien complet ou demandez-en un nouveau.',
     en: 'This link is invalid or expired. Reopen the full link or request a new one.',
   },
-  'Une demande reste à vérifier. Reprenez-la avant toute nouvelle modification.': {
-    fr: 'Une demande reste à vérifier. Reprenez-la avant toute nouvelle modification.',
-    en: 'A request still needs checking. Resume it before making another change.',
-  },
   'La demande en attente est illisible. Déconnectez-vous puis reconnectez-vous pour consulter le stock confirmé.':
     {
       fr: 'La demande en attente est illisible. Déconnectez-vous puis reconnectez-vous pour consulter le stock confirmé.',
@@ -1013,10 +1005,6 @@ export const catalog = {
     fr: 'Reprenez la demande en attente avant une nouvelle action.',
     en: 'Resume the pending request before taking another action.',
   },
-  'Actualisez la réserve et attendez la fin de la demande avant de la modifier.': {
-    fr: 'Actualisez la réserve et attendez la fin de la demande avant de la modifier.',
-    en: 'Refresh the pantry and wait for the request to finish before changing it.',
-  },
   'Impossible de conserver la clé de reprise sur cet appareil. Aucune demande envoyée.': {
     fr: 'Impossible de conserver la clé de reprise sur cet appareil. Aucune demande envoyée.',
     en: 'Unable to save the recovery key on this device. No request sent.',
@@ -1040,6 +1028,10 @@ export const catalog = {
     },
   'Quantité mise à jour.': { fr: 'Quantité mise à jour.', en: 'Quantity updated.' },
   '{0} en attente': { fr: '{0} en attente', en: '{0} pending' },
+  'Réserve privée · vérifiée toutes les 4 s.': {
+    fr: 'Réserve privée · vérifiée toutes les 4 s.',
+    en: 'Private pantry · checked every 4 s.',
+  },
   '{0} à vérifier': { fr: '{0} à vérifier', en: '{0} to check' },
   Refusé: { fr: 'Refusé', en: 'Refused' },
   'Une demande reste à vérifier. Elle est reprise automatiquement.': {

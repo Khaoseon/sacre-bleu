@@ -749,7 +749,9 @@ export function memoryReserve(initial: State, { keepJournal = false } = {}) {
   let gate: (() => void) | null = null;
   let latency = 0;
   const requests: { id: string; action: string; payload: unknown; at: number }[] = [];
-  const delay = () => new Promise((resolve) => setTimeout(resolve, latency));
+  // No latency: answer within the same task, as before the latency control existed.
+  const delay = () =>
+    latency ? new Promise((resolve) => setTimeout(resolve, latency)) : Promise.resolve();
 
   const backend = {
     createReserve: async () => {

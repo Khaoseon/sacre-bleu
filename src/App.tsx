@@ -1054,7 +1054,7 @@ export default function App({
           )}
         </main>
         <footer className="main-footer">
-          <span>{t('Réserve privée · actualisation toutes les 5 s.')}</span>
+          <span>{t('Réserve privée · vérifiée toutes les 4 s.')}</span>
           <span>Sacré bleu · {t('partagée')}</span>
         </footer>
       </div>

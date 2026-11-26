@@ -11,7 +11,7 @@ npm run build
 npm run format:check
 ```
 
-`npm test` covers pure business and backup validation, scanner recognition and lifecycle, the shared store (confirmation, uncertain writes, privacy), configuration and rendering. One file: `npx vitest run src/scan.test.ts`; one test: add `-t "name"`. A Stop hook in `.claude/settings.json` runs typecheck and unit tests at the end of each agent turn.
+`npm test` covers pure business and backup validation, scanner recognition and lifecycle, the shared store (confirmation, grouped taps, receipts applied or reread, journal reload and expiry, refusals, revision polling, privacy), receipt application, the session guard of the client's fetch, configuration and rendering. One file: `npx vitest run src/scan.test.ts`; one test: add `-t "name"`. A Stop hook in `.claude/settings.json` runs typecheck and unit tests at the end of each agent turn.
 
 ## Local backend (Docker)
 
@@ -45,7 +45,9 @@ Edge function: serve it in another terminal with `npx supabase functions serve -
 
 Chrome (system `channel: 'chrome'`) runs every suite. Playwright WebKit (`npx playwright install webkit`) also runs `foundations`, `finishing`, `i18n`, `off`, `photos` and `updates`. The other suites need Chrome-only CDP touch input or Chrome's fake camera. `phase5` stays on Chrome (offline reload and service worker checks). WebKit here is the desktop engine, not iOS Safari, and never a real camera.
 
-Harness suites mount the real `App` on [`scripts/browser/memory-backend.ts`](../scripts/browser/memory-backend.ts), an in-memory `ReserveBackend` that implements the same actions, refusal codes and receipts as `mutate_reserve` (kept honest by the contract scenarios). Tests read the server state with `window.fixture.state()` and inject failures with `window.fixture.fail('rejected' | 'uncertain')`, `hold()` and `finish()`. Stack suites (`phase5`, `two-scanners`, `release`) use disposable confirmed accounts and real RPCs; the second member is added with `private.add_member`.
+Harness suites mount the real `App` on [`scripts/browser/memory-backend.ts`](../scripts/browser/memory-backend.ts), an in-memory `ReserveBackend` that implements the same actions, refusal codes, receipts, revision and expired-request tombstones as the SQL (kept honest by the contract scenarios). Tests read the server state with `window.fixture.state()`, inject failures with `window.fixture.fail('rejected' | 'uncertain')`, `hold()` and `finish()`, add latency with `latency(ms)`, act as the other member with `remote(command)` and list received writes in `requests`. Each harness page starts with an empty write journal (`clearFixtureJournal()`). Stack suites (`phase5`, `two-scanners`, `writes`, `release`) use disposable confirmed accounts and real RPCs; the second member is added with `private.add_member`.
+
+`writes` is the phase 2 acceptance suite: through Playwright routes it adds 250 ms to every RPC, holds a request or its reply, drops a reply after the commit and counts RPC body bytes. It checks 6 taps in one second (+6 in the database), that nothing is shown as done while a committed reply is held, a refused batch (« Refusé », confirmed value reread), a lost reply across a reload (same key, applied once), the idle polling cost (bodies under 1 kB per 30 s; local HTTP/1.1 headers reported apart) and propagation between two phones under 6 s.
 
 Run one suite directly: `node scripts/browser/motion.integration.mjs`, or `E2E_BROWSER=webkit node scripts/browser/off.integration.mjs`. Captures and traces go to the ignored `test-results/`.
 

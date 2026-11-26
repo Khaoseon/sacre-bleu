@@ -800,4 +800,28 @@ describe('grouped taps (P5), receipts and light polling', () => {
     expect(f.store.getSnapshot().queue).toEqual([]);
     expect(f.execute).not.toHaveBeenCalled();
   });
+  it('flushes grouped taps without waiting for the window', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.execute.mockResolvedValue(moved(2, product('p', 2)));
+    f.store.changeStock({ id: 'p' }, 1);
+    f.store.changeStock({ id: 'p' }, 1);
+    const started = Date.now();
+    expect(await f.store.flush()).toBe(true);
+    expect(Date.now() - started).toBeLessThan(BATCH_QUIET_MS);
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(2);
+    f.execute.mockRejectedValueOnce(new BackendError('Interrompu', 'uncertain'));
+    f.store.changeStock({ id: 'p' }, 1);
+    expect(await f.store.flush()).toBe(false);
+    expect(f.store.getSnapshot().uncertain).not.toBeNull();
+  });
+  it('reports a refusal to its caller only after the confirmed state was read again', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 1)]));
+    await f.store.refresh();
+    f.execute.mockRejectedValueOnce(refusal('stock_insufficient'));
+    f.getSnapshot.mockResolvedValue(snapshot(2, [product('p', 0)]));
+    expect(await f.store.mutate([command], 'Fait')).toBe(false);
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(0);
+    expect(f.store.getSnapshot().error).toBe('stock_insufficient');
+  });
 });

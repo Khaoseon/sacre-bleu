@@ -217,9 +217,9 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     expect(a.getSnapshot().snapshot?.shopping).toHaveLength(0);
     console.log('PASS scanner +1 → 5 → 3 → undo; the automatic line follows the stock.');
     await b.refresh();
-    expect(
-      (await Promise.all([a.changeStock(product, 1), b.changeStock(product, 1)])).every(Boolean),
-    ).toBe(true);
+    // Taps are accepted at once and grouped; flush sends them without waiting for the window.
+    expect([a.changeStock(product, 1), b.changeStock(product, 1)].every(Boolean)).toBe(true);
+    expect((await Promise.all([a.flush(), b.flush()])).every(Boolean)).toBe(true);
     await Promise.all([a.refresh(), b.refresh()]);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(2);
     expect(b.getSnapshot().snapshot?.products[0].quantity).toBe(2);
@@ -232,7 +232,8 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(2);
     await a.scanProduct(product.id, 1);
     await b.refresh();
-    await b.changeStock(product, 1);
+    expect(b.changeStock(product, 1)).toBe(true);
+    expect(await b.flush()).toBe(true);
     const staleScan = a.getSnapshot().scan!;
     const beforeConflict = await owner.backend.getSnapshot(reserveId);
     const conflictKey = crypto.randomUUID();
@@ -256,8 +257,8 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     ).toBe(0);
     expect(await a.adjustScan(1)).toBe(false);
     expect(a.getSnapshot().scan).toBeNull();
-    expect(a.getSnapshot().pending).toBeNull();
-    expect(a.getSnapshot().busy).toBe(false);
+    expect(a.getSnapshot().queue).toEqual([]);
+    expect(a.getSnapshot().writing).toBe(false);
     expect(a.writable).toBe(true);
     expect(a.getSnapshot().error).toContain('La réserve a changé');
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(4);
@@ -279,9 +280,11 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     const c = new SharedPantryStore(uncertainBackend, owner.id, reserveId, journal(), () => true);
     stores.push(c);
     await c.refresh();
-    expect(await c.changeStock(product, 1)).toBe(false);
+    expect(c.changeStock(product, 1)).toBe(true);
+    expect(await c.flush()).toBe(false);
     expect(c.getSnapshot().notice).toBe('');
-    expect(c.getSnapshot().pending !== null).toBe(true);
+    expect(c.getSnapshot().uncertain).not.toBeNull();
+    expect(c.getSnapshot().stock[product.id]).toEqual({ delta: 1, uncertain: true });
     expect(c.getSnapshot().snapshot?.products[0].quantity).toBe(4);
     expect(await c.resume()).toBe(true);
     expect(c.getSnapshot().snapshot?.products[0].quantity).toBe(5);
@@ -383,7 +386,7 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     await b.refresh();
     expect(await b.scanProduct(concurrentProducts[1].id, 1)).toBe(true);
     expect(await a.undoScan()).toBe(false);
-    expect(a.getSnapshot().pending).toBeNull();
+    expect(a.getSnapshot().queue).toEqual([]);
     expect(a.writable).toBe(true);
     expect(await a.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
     console.log(

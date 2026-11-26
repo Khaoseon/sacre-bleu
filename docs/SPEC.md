@@ -1,6 +1,6 @@
 # Product rules
 
-This describes the behaviour implemented today on the `refonte` branch (phase 1 done: backend rules; the screens are redesigned in later phases). Decisions: [refonte/DECISIONS.md](refonte/DECISIONS.md). See also [backend](BACKEND.md) and [testing](TESTING.md).
+This describes the behaviour implemented today on the `refonte` branch (phase 1 done: backend rules; phase 2 done: fluid writes; the screens are redesigned in later phases). Decisions: [refonte/DECISIONS.md](refonte/DECISIONS.md). See also [backend](BACKEND.md) and [testing](TESTING.md).
 
 ## Purpose and boundaries
 
@@ -34,7 +34,11 @@ Pause detection during a modal or uncertain operation. Leave the stream alive du
 
 ## Shared state and privacy
 
-PostgreSQL is authoritative. All shared mutations use authorized RPCs and idempotent intention UUIDs. The client requires a server receipt and current snapshot before success (receipts already carry the changed rows; phase 2 uses them to skip the full read); uncertain writes block further mutations and retain their exact intention in account/reserve-scoped `sessionStorage`. A replay returns the original receipt, followed by a current read. Poll every five seconds while visible, and refresh on foreground/reconnection or explicit request.
+PostgreSQL is authoritative. All shared mutations use authorized RPCs and idempotent intention UUIDs. The client shows two things apart: the **confirmed** state (a snapshot read, or a receipt of revision N+1 applied to snapshot N; otherwise the snapshot is read again) and what is **pending**. Nothing is shown as done before its receipt. There is no global lock: intentions are sent one at a time while the app stays usable, and only the row concerned waits.
+
+Taps on ± are grouped per product into one `stock_batch`, sent 400 ms after the last tap and at most 1.2 s after the first; taps made while a batch is on the network form the next one. The row shows the confirmed quantity with the pending delta beside it (« +3 en attente », « +3 à vérifier »), never their sum. A refusal is final: the row shows « Refusé », the confirmed quantity is read again, and a refused batch of several products is retried product by product to isolate the refusal.
+
+Every intention is journaled in `localStorage` before it is sent, one key per intention scoped by account and reserve, dated, cleared at sign-out and given up after 7 days. Once sent, an intention is never changed: without an answer it stays « à vérifier » and is replayed automatically with the same key (polling, reconnection, « Reprendre la demande »), also after a reload; a replay returns the original receipt. While an intention is to be checked, stock taps are still accepted behind it, other actions are refused. `request_expired` and `idempotency_key_reused` abandon it with a message. Polling reads the revision alone every 4 s while visible and the snapshot only when it moved; foreground and reconnection poll at once.
 
 A reserve has at most two members. The second member is added by the project owner in SQL ([BACKEND.md](BACKEND.md)); there is no invitation link any more, and an old link is reported as invalid.
 
@@ -44,7 +48,7 @@ The last confirmed private snapshot is cached separately by backend project/acco
 
 App-shell resources are cached by the service worker; private API responses are not. Camera decoding is a separate lazy-loaded same-origin chunk. Updates offer Actualiser/Plus tard and activate/reload only after the user's action and checks for forms, pending/uncertain work, scanner activity and other windows. No automatic clearing of Auth or private storage to force an update.
 
-Mobile content swipes navigate Stock → Scanner → À acheter without wrapping; the outer 24px remain reserved for system gestures and buttons remain available. Interactive fields, vertical/multi-touch gestures and busy/modal states are protected. Android requests fullscreen; actual behavior and icon refresh depend on the browser/OS. Installed-device acceptance is separate from responsive/browser testing.
+Mobile content swipes navigate Stock → Scanner → À acheter without wrapping; the outer 24px remain reserved for system gestures and buttons remain available. Interactive fields, vertical/multi-touch gestures, a camera scan in progress and modal states are protected; a pending write does not block navigation. Android requests fullscreen; actual behavior and icon refresh depend on the browser/OS. Installed-device acceptance is separate from responsive/browser testing.
 
 ## Interface language
 
