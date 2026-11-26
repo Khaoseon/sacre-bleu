@@ -89,6 +89,9 @@ function setup(requestTimeoutMs = 12000, initial = snapshot()) {
     disconnect: () => {
       online = false;
     },
+    reconnect: () => {
+      online = true;
+    },
   };
 }
 const command = { action: 'stock', payload: { product_id: 'p', delta: 1 } } as const;
@@ -823,5 +826,100 @@ describe('grouped taps (P5), receipts and light polling', () => {
     expect(await f.store.mutate([command], 'Fait')).toBe(false);
     expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(0);
     expect(f.store.getSnapshot().error).toBe('stock_insufficient');
+  });
+  it('restarts a queue stopped by a short loss of network at the next poll', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 0)]));
+    await f.store.refresh();
+    f.execute.mockResolvedValue(moved(2, product('p', 1)));
+    f.store.changeStock({ id: 'p' }, 1);
+    f.disconnect();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(f.execute).not.toHaveBeenCalled();
+    f.reconnect();
+    await f.store.poll(); // Same revision: the queue alone must restart.
+    await settle();
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.store.getSnapshot().queue).toEqual([]);
+  });
+  it('resolves flush when grouped taps cancel each other before sending', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 1)]));
+    await f.store.refresh();
+    // A read in flight holds the pump: the batch is still open when flush starts waiting.
+    let release!: (value: ReserveSnapshot) => void;
+    f.getSnapshot.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const reading = f.store.refresh();
+    f.store.changeStock({ id: 'p' }, 1);
+    const flushed = f.store.flush();
+    f.store.changeStock({ id: 'p' }, -1);
+    release(snapshot(1, [product('p', 1)]));
+    await reading;
+    expect(await flushed).toBe(true);
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+  it('says a chain was partly saved when the journal fails after a confirmed step', async () => {
+    const f = setup(12000, snapshot(1));
+    await f.store.refresh();
+    const setItem = f.journal.setItem;
+    let writes = 0;
+    f.journal.setItem = (key, value) => {
+      if (++writes > 2) throw new Error('quota');
+      setItem(key, value);
+    };
+    f.getSnapshot.mockResolvedValue(snapshot(2, [product('p', 0)]));
+    const create = { action: 'create_product', payload: { id: 'p', name: 'p' } } as const;
+    expect(await f.store.mutate([create, command], 'Produit enregistré.')).toBe(false);
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.store.getSnapshot().error).toContain('enregistrée en partie');
+  });
+});
+describe('one journal shared by two tabs of the same account', () => {
+  /** A server keyed like mutate_reserve: a replay returns the historical receipt. */
+  function server() {
+    let quantity = 0;
+    let revision = 1;
+    const receipts = new Map<string, { params: string; receipt: MutationReceipt }>();
+    const execute = vi.fn<ReserveBackend['execute']>(async (id, _reserve, command) => {
+      const params = JSON.stringify(command);
+      const known = receipts.get(id);
+      if (known) {
+        if (known.params !== params)
+          throw new BackendError('reused', 'rejected', '22023', 'idempotency_key_reused');
+        return known.receipt;
+      }
+      if (command.action !== 'stock_batch') throw new Error('unexpected');
+      quantity += command.payload.deltas.reduce((sum, d) => sum + d.delta, 0);
+      const receipt = moved(++revision, product('p', quantity));
+      receipts.set(id, { params, receipt });
+      return receipt;
+    });
+    const backend = {
+      execute,
+      getSnapshot: async () => snapshot(revision, [product('p', quantity)]),
+      getRevision: async () => revision,
+    } as unknown as ReserveBackend;
+    return { backend, execute, quantity: () => quantity };
+  }
+  it('never cancels or extends a batch that the other tab already sent', async () => {
+    const journal = storage();
+    const s = server();
+    const a = new SharedPantryStore(s.backend, 'u', 'r', journal, () => true);
+    await a.refresh();
+    expect(a.changeStock({ id: 'p' }, 1)).toBe(true);
+    // The other tab opens, adopts the unsent batch and sends it at once.
+    const b = new SharedPantryStore(s.backend, 'u', 'r', journal, () => true);
+    await b.refresh();
+    await vi.waitFor(() => expect(s.quantity()).toBe(1));
+    // A's next taps start a new batch instead of rewriting the sent one.
+    expect(a.changeStock({ id: 'p' }, -1)).toBe(true);
+    expect(a.changeStock({ id: 'p' }, 1)).toBe(true);
+    expect(a.changeStock({ id: 'p' }, 1)).toBe(true);
+    expect(await a.flush()).toBe(true);
+    await vi.waitFor(() => expect(journal.data.size).toBe(0));
+    expect(s.quantity()).toBe(2);
+    expect(a.getSnapshot().error).toBe('');
+    expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(2);
+    const keys = s.execute.mock.calls.map((call) => call[0]);
+    expect(new Set(keys).size).toBe(2);
   });
 });

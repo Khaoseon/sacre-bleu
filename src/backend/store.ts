@@ -473,7 +473,8 @@ export class SharedPantryStore {
       return;
     }
     if (!this.readOnce) return this.refresh();
-    if (this.uncertain.size) this.kick();
+    // Retries an intention without answer, and restarts a queue stopped by a lost network.
+    if (this.queue.length) this.kick();
     if (this.inFlight || this.reading || this.polling) return;
     this.polling = (async () => {
       try {
@@ -524,6 +525,19 @@ export class SharedPantryStore {
     this.lastCreated = createdAt;
     const steps = commands.map((command) => ({ id: crypto.randomUUID(), command }));
     return { version: 2, id: steps[0].id, createdAt, steps, index: 0, sent: false, label, ...meta };
+  }
+  /**
+   * The journaled copy of an intention. Every tab of the account shares the journal: another
+   * tab may have adopted an unsent batch after a reload, sent it (sent: true) or settled it
+   * (entry gone). null when absent or unreadable.
+   */
+  private stored(intent: PendingIntent): PendingIntent | null {
+    try {
+      const raw = this.journal.getItem(this.prefix + intent.id);
+      return raw === null ? null : readIntent(raw, intent.id);
+    } catch {
+      return null;
+    }
   }
   private save(intent: PendingIntent) {
     this.journal.setItem(this.prefix + intent.id, JSON.stringify(intent));
@@ -599,6 +613,14 @@ export class SharedPantryStore {
     let confirmed: Partial<SharedView> = {};
     try {
       for (let index = intent.index; index < intent.steps.length; index++) {
+        if (!intent.sent) {
+          // Another tab may have changed or sent this entry: its journaled copy wins.
+          const stored = this.stored(intent);
+          if (stored?.index === intent.index) {
+            intent.steps = stored.steps;
+            intent.sent = stored.sent;
+          } else if (!stored) intent.sent = true; // Settled by another tab: replay only.
+        }
         const step = intent.steps[index];
         if (!intent.sent) {
           // Journaled as sent BEFORE the network: from now on only a replay may follow.
@@ -641,7 +663,13 @@ export class SharedPantryStore {
       if (this.disposed) return 'uncertain';
       if (error instanceof JournalError) {
         this.drop(intent);
-        this.publish({ ...this.derive(), error: JOURNAL_FULL });
+        this.publish({
+          ...this.derive(),
+          error:
+            intent.index > 0
+              ? 'Demande enregistrée en partie : la suite n’a pas été envoyée faute de place sur cet appareil. Vérifiez la fiche.'
+              : JOURNAL_FULL,
+        });
         this.resolve(intent.id, false);
         return 'refused';
       }
@@ -824,9 +852,18 @@ export class SharedPantryStore {
     const next = confirmed.quantity + (this.view.stock[p.id]?.delta ?? 0) + delta;
     if (next < 0 || next > MAX_QUANTITY) return false;
     const tail = this.queue.at(-1);
-    const open = tail?.batch && !tail.sent && tail.steps[0].command.action === 'stock_batch';
+    let open: PendingIntent | null =
+      tail?.batch && !tail.sent && tail.steps[0].command.action === 'stock_batch' ? tail : null;
+    if (open) {
+      // Sent or settled by another tab: frozen, it will only be replayed; start a new batch.
+      const stored = this.stored(open);
+      if (!stored || stored.sent) {
+        open.sent = true;
+        open = null;
+      } else open.steps = stored.steps;
+    }
     const previous = open
-      ? (tail.steps[0].command.payload as { deltas: { product_id: string; delta: number }[] })
+      ? (open.steps[0].command.payload as { deltas: { product_id: string; delta: number }[] })
           .deltas
       : [];
     const deltas = previous.some((entry) => entry.product_id === p.id)
@@ -838,7 +875,7 @@ export class SharedPantryStore {
       : [...previous, { product_id: p.id, delta }];
     const command: ReserveCommand = { action: 'stock_batch', payload: { deltas } };
     const intent: PendingIntent = open
-      ? { ...tail, steps: [{ id: tail.steps[0].id, command }] }
+      ? { ...open, steps: [{ id: open.steps[0].id, command }] }
       : this.create([command], 'Quantité mise à jour.', { batch: true });
     try {
       if (!deltas.length) this.journal.removeItem(this.prefix + intent.id);
@@ -847,8 +884,10 @@ export class SharedPantryStore {
       this.publish({ error: JOURNAL_FULL });
       return false;
     }
-    if (!deltas.length) this.drop(intent);
-    else if (open) this.queue = [...this.queue.slice(0, -1), intent];
+    if (!deltas.length) {
+      this.drop(intent);
+      this.resolve(intent.id, true); // Nothing left to send: settled.
+    } else if (open) this.queue = [...this.queue.slice(0, -1), intent];
     else this.queue = [...this.queue, intent];
     const now = Date.now();
     const taps = this.taps.get(intent.id);

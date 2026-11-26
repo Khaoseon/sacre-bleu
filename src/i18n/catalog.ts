@@ -1028,6 +1028,11 @@ export const catalog = {
     },
   'Quantité mise à jour.': { fr: 'Quantité mise à jour.', en: 'Quantity updated.' },
   '{0} en attente': { fr: '{0} en attente', en: '{0} pending' },
+  'Demande enregistrée en partie : la suite n’a pas été envoyée faute de place sur cet appareil. Vérifiez la fiche.':
+    {
+      fr: 'Demande enregistrée en partie : la suite n’a pas été envoyée faute de place sur cet appareil. Vérifiez la fiche.',
+      en: 'Request partly saved: the rest was not sent because this device is out of storage. Check the product.',
+    },
   'Réserve privée · vérifiée toutes les 4 s.': {
     fr: 'Réserve privée · vérifiée toutes les 4 s.',
     en: 'Private pantry · checked every 4 s.',
