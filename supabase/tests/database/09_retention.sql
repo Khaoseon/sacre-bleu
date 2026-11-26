@@ -46,16 +46,16 @@ select is((select count(*) from private.request_tombstones where actor_id='00000
 set local role authenticated;
 select throws_ok($$select public.mutate_reserve('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-000000000010','stock','{"product_id":"00000000-0000-0000-0000-000000000101","delta":5}')$$,'22023','request_expired','A replay of a purged request is refused');
 reset role;
-select is((select quantity from public.product_stock),4,'Stock unchanged by the refused replay');
+select is((select quantity from public.product_stock where product_id='00000000-0000-0000-0000-000000000101'),4,'Stock unchanged by the refused replay');
 
 -- Deleting the member account from the dashboard.
-select is((select revision from public.reserves),1::bigint,'Revision before the deletion');
+select is((select revision from public.reserves where id='00000000-0000-0000-0000-000000000010'),1::bigint,'Revision before the deletion');
 delete from auth.users where id='00000000-0000-0000-0000-000000000002';
 select is((select count(*) from public.reserve_members where user_id='00000000-0000-0000-0000-000000000002'),0::bigint,'Membership removed with the account');
 select is((select count(*) from private.requests where actor_id='00000000-0000-0000-0000-000000000002'),0::bigint,'Receipts removed with the account');
 select is((select count(*) from private.scan_operations where actor_id='00000000-0000-0000-0000-000000000002'),0::bigint,'Scan records removed with the account');
-select is((select revision from public.reserves),2::bigint,'The other phone sees a new revision');
-select is((select quantity from public.product_stock),4,'Shared stock kept');
+select is((select revision from public.reserves where id='00000000-0000-0000-0000-000000000010'),2::bigint,'The other phone sees a new revision');
+select is((select quantity from public.product_stock where product_id='00000000-0000-0000-0000-000000000101'),4,'Shared stock kept');
 -- The owner stays protected: the other member's reserve is never deleted as a side effect.
 select throws_ok($$delete from auth.users where id='00000000-0000-0000-0000-000000000001'$$,'23503',null,'Owner account protected while it owns a reserve');
 select lives_ok($$delete from public.reserves where id='00000000-0000-0000-0000-000000000010'$$,'Deleting a reserve still cascades through its memberships');
