@@ -67,6 +67,13 @@ export function cameraError(error: unknown): string {
   return 'Caméra indisponible. Réessayez ou saisissez le code.';
 }
 
+/**
+ * The lens chosen automatically by the last camera session of this page (memory only). A
+ * new session (coming back to the scanner) opens it directly instead of opening the
+ * browser's default lens first and switching (about 0.9 s on the Samsung of the recipe).
+ */
+export const automaticLens = { id: '' };
+
 /** Owns every track, including streams arriving after cancellation of a permission prompt. */
 export class CameraSession {
   private generation = 0;
@@ -124,6 +131,16 @@ export class CameraSession {
 
   async start() {
     if (this.disposed || this.view.status === 'starting' || this.view.status === 'running') return;
+    if (
+      !this.autoChoiceMade &&
+      !this.selectedDeviceId &&
+      automaticLens.id &&
+      !this.runtime.readChoice?.()
+    ) {
+      this.autoChoiceMade = true;
+      this.selectedDeviceId = automaticLens.id;
+      this.automaticDeviceId = automaticLens.id;
+    }
     this.stop();
     if (!this.runtime.secure()) {
       this.publish({
@@ -159,6 +176,7 @@ export class CameraSession {
         this.autoChoiceMade = true;
         this.selectedDeviceId = preferred;
         this.automaticDeviceId = preferred;
+        automaticLens.id = preferred;
         if (track.getSettings?.().deviceId !== preferred) {
           // Close the provisional stream before opening the preferred lens; no decoding yet.
           this.stop();
@@ -256,6 +274,7 @@ export class CameraSession {
         // One fallback to the browser's rear camera, never another automatic selection loop.
         this.selectedDeviceId = '';
         this.automaticDeviceId = '';
+        automaticLens.id = '';
         this.stop();
         await this.start();
         return;
