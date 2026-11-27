@@ -57,13 +57,15 @@ Lancée le 27 novembre 2026 sur le **Samsung** (Chrome, puis PWA installée), pi
 
 ## Reporté en phase 4 ou plus tard (relevé pendant la recette)
 
-- (à compléter pendant la recette)
+- **Plusieurs codes-barres par produit** (décidé pour la phase 4, DECISIONS.md) : la recette l'a montré. Après « C'est un produit que j'ai déjà », le produit choisi perd son ancien code ; le paquet d'origine, scanné ensuite, revient en « À compléter » (Durum, point 15). Rien n'est perdu ni compté deux fois, mais il faut le fusionner une seconde fois.
 
 Journal de la recette Samsung :
 
 - Ouverture : le Samsung affichait l'ancienne interface, servie par un service worker resté en cache depuis l'ancien `phone:serve` (même adresse, build « cloud » branché sur le projet hébergé) ; les comptes de recette y étaient refusés. Aucune écriture n'a été faite (consultation puis déconnexion de cette ancienne session). Corrigé dans RECETTE.md (section 2 bis : effacer les données du site avant la première ouverture), à refaire sur l'iPhone.
 - Points 1 à 6 : OK (caméra, 5 scans sans toucher, code tenu compté une fois, ×2 puis ×3, choix ×6, Annuler).
 - Points 7 à 12 : OK. Vibration absente au départ : le téléphone était en mode Muet, où Android coupe les vibrations des sites ; en mode Vibreur, le test du Diagnostic et les scans vibrent. Comportement du système, noté au point 17 de RECETTE.md ; le flash et le son restent.
+- Points 13, 14 et 16 : OK (fiche sans clavier, catégorie par icône, seuil par stepper ; fusion ; palette Bleu et mode sombre).
+- Point 15 : OK. Le second compte (depuis le PC, pile locale) a scanné Durum 3 fois puis 4 fois sur 20 s : le Samsung a suivi seul (1 → 4 → 8). Le stock final, 12, a été vérifié requête par requête dans la base : le paquet d'origine de Durum avait perdu son code au point 14, il a été recréé en « À compléter » et compté ×4 (une création puis trois `adjust_scan` au total voulu), puis fusionné (8 + 4). Aucun double comptage.
 
 ## Ce que la phase 4 doit savoir
 
