@@ -6,7 +6,7 @@ import { AppearanceSettings, type ThemeController } from '../AppearanceSettings'
 import { AppInformation } from '../AppInformation';
 import { knownCameras } from '../scanner/camera';
 import { readCameraChoice, saveCameraChoice } from '../scanner/preference';
-import { diagnostics } from '../scanner/diagnostics';
+import { diagnosticReport, diagnostics } from '../scanner/diagnostics';
 import {
   audioState,
   playFeedback,
@@ -189,16 +189,7 @@ function Diagnostic({
     [t('Version'), `${__APP_BUILD_INFO__.version} · ${__APP_BUILD_INFO__.revision}`],
   ];
   const events = diagnostics.events();
-  const text = [
-    'Sacré bleu · diagnostic',
-    new Date().toISOString(),
-    ...rows.map(([key, value]) => `${key}: ${value}`),
-    '',
-    ...events.map(
-      (event) =>
-        `${new Date(event.at).toISOString().slice(11, 23)} ${event.kind}${event.detail ? ' ' + event.detail : ''}`,
-    ),
-  ].join('\n');
+  const text = diagnosticReport(rows, events, new Date());
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);

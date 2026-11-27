@@ -64,3 +64,18 @@ export const diagnostics = {
     notify();
   },
 };
+
+/** The text pasted into the chat: one « label: value » line per row, then the events. */
+export function diagnosticReport(rows: [string, string][], events: DiagnosticEvent[], now: Date) {
+  return [
+    'Sacré bleu · diagnostic',
+    now.toISOString(),
+    // Some labels are shared with the interface and already end with a colon.
+    ...rows.map(([key, value]) => `${key.replace(/\s*:\s*$/, '')}: ${value}`),
+    '',
+    ...events.map(
+      (event) =>
+        `${new Date(event.at).toISOString().slice(11, 23)} ${event.kind}${event.detail ? ' ' + event.detail : ''}`,
+    ),
+  ].join('\n');
+}
