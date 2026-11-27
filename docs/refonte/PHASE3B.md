@@ -62,6 +62,8 @@ Lancée le 27 novembre 2026 sur le **Samsung** (Chrome, puis PWA installée), pi
 Journal de la recette Samsung :
 
 - Ouverture : le Samsung affichait l'ancienne interface, servie par un service worker resté en cache depuis l'ancien `phone:serve` (même adresse, build « cloud » branché sur le projet hébergé) ; les comptes de recette y étaient refusés. Aucune écriture n'a été faite (consultation puis déconnexion de cette ancienne session). Corrigé dans RECETTE.md (section 2 bis : effacer les données du site avant la première ouverture), à refaire sur l'iPhone.
+- Points 1 à 6 : OK (caméra, 5 scans sans toucher, code tenu compté une fois, ×2 puis ×3, choix ×6, Annuler).
+- Points 7 à 12 : OK. Vibration absente au départ : le téléphone était en mode Muet, où Android coupe les vibrations des sites ; en mode Vibreur, le test du Diagnostic et les scans vibrent. Comportement du système, noté au point 17 de RECETTE.md ; le flash et le son restent.
 
 ## Ce que la phase 4 doit savoir
 
