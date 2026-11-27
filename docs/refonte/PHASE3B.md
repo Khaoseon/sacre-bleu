@@ -59,6 +59,10 @@ Lancée le 27 novembre 2026 sur le **Samsung** (Chrome, puis PWA installée), pi
 
 - (à compléter pendant la recette)
 
+Journal de la recette Samsung :
+
+- Ouverture : le Samsung affichait l'ancienne interface, servie par un service worker resté en cache depuis l'ancien `phone:serve` (même adresse, build « cloud » branché sur le projet hébergé) ; les comptes de recette y étaient refusés. Aucune écriture n'a été faite (consultation puis déconnexion de cette ancienne session). Corrigé dans RECETTE.md (section 2 bis : effacer les données du site avant la première ouverture), à refaire sur l'iPhone.
+
 ## Ce que la phase 4 doit savoir
 
 - **Jetons et composants** : `src/ui/tokens.css` (rôles `--bg`, `--surface`, `--surface-2`, `--line`, `--ink`, `--muted`, `--accent`, `--add`, `--remove`, `--wait` et leurs `on-`/`-soft`, teintes de catégorie `--t-<clé>`), `base.css` (`.btn` et ses `data-variant`, champs, `.chip`, `.badge`, `.card`, `.quantity`, feuilles `dialog.modal`, `.toast`). Les écrans Stock et Courses gardent leurs anciennes classes, ré-habillées dans `screens.css` : à remplacer, pas à étendre. Manrope n'existe qu'en 400 et 600 (`font-synthesis: none`).

@@ -64,6 +64,15 @@ Si Windows demande d'autoriser Node.js, cocher **Réseaux privés** uniquement. 
 - Samsung : Paramètres → Sécurité et confidentialité → Autres paramètres de sécurité → **Certificats utilisateur** → « Sacre bleu recette locale » → Supprimer.
 - PC : supprimer le dossier `%USERPROFILE%\.sacre-bleu-recette` (clé privée de l'autorité comprise).
 
+## 2 bis. Effacer une ancienne recette (une fois par téléphone)
+
+Jusqu'au 26 novembre 2026, `phone:serve` servait sur la **même adresse** `https://IP_PC:4443` le build « cloud », branché sur le **projet hébergé** (la vraie réserve). Un téléphone qui l'a déjà ouvert garde ce vieux service worker : il affiche l'ancienne interface (« Votre stock. », « Synchronisé », « Essayer la démonstration ») et les comptes de recette y sont refusés, puisqu'ils n'existent que sur la pile locale. Avant la première ouverture :
+
+- **Samsung** : Chrome → ⋮ → Paramètres → **Paramètres des sites** → **Toutes les sites** (ou « Données stockées ») → `192.168.31.8:4443` (votre IP_PC) → **Effacer et réinitialiser**. Si une ancienne icône Sacré bleu ouvre cette adresse depuis l'écran d'accueil, la désinstaller.
+- **iPhone** : Réglages → Apps → Safari → Avancé → **Données des sites web** → l'IP du PC → Supprimer ; supprimer aussi une ancienne icône de PWA pointant vers cette adresse.
+
+La nouvelle interface se reconnaît à l'écran de connexion crème et terracotta (brun en mode sombre) avec le sac bleu, puis à l'ouverture sur le scanner.
+
 ## 3. Scénario (15 minutes, à faire sur chaque téléphone)
 
 Ouvrir `https://IP_PC:4443/`, se connecter avec le compte du téléphone. Préparer cinq produits différents du placard, deux paquets identiques et, si possible, un produit dont le code est abîmé.
