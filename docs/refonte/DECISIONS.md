@@ -2,7 +2,7 @@
 
 Décisions prises par le propriétaire, à respecter dans chaque phase. Une décision ne change qu'avec son accord explicite ; consigner alors la nouvelle version ici, datée. Les identifiants (P1, HS-4…) renvoient à [AUDIT.md](AUDIT.md).
 
-Dernière mise à jour : 26 novembre 2026 (phase 3b : maquette, palettes, scanner, recette sur téléphone).
+Dernière mise à jour : 27 novembre 2026 (phase 3b : propositions arbitrées pour la phase 4, recette sur téléphone).
 
 ## Usage et comptes
 
@@ -77,6 +77,13 @@ Dernière mise à jour : 26 novembre 2026 (phase 3b : maquette, palettes, scanne
 - **Saisie directe d'une quantité** (« fixer à N », envoyée comme un delta) : **phase 4**.
 - **Historique** des mouvements, **Supabase Realtime**, **sondage ralenti au repos**, **verrou entre onglets** du journal, **découpage du bundle** : **phase 5**.
 - **Annulation d'un appui avant envoi** (retirer un appui ± du lot pas encore parti) : **écartée**.
+
+## Arbitrage des propositions de la phase 3b (27 novembre 2026)
+
+- **Plusieurs codes-barres par produit** : **phase 4**. Aujourd'hui un produit n'a qu'un code et « C'est un produit que j'ai déjà » remplace l'ancien ; avec plusieurs codes, l'ancien emballage et le nouveau seront reconnus tous les deux.
+- **« Ranger les courses » par le même mécanisme d'écriture que le scanner** (intention silencieuse `submit` du store, état « Rangement… », issue définitive au reçu, rejouée avec la même clé après une réponse perdue) : **phase 4**.
+- **Manrope 700** ajoutée (source officielle `googlefonts/manrope`, OFL) pour les boutons, la bascule de mode et le toast de scan.
+- **Recette** : l'autorité de certification locale est contrainte par nom aux adresses IPv4 privées et conservée hors du dépôt ; le propriétaire garde son certificat sur l'iPhone jusqu'à la recette de la phase 4, puis le retire ([RECETTE.md](RECETTE.md)).
 
 ## Ordre des phases
 
