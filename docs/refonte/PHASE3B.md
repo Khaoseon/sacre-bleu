@@ -16,7 +16,7 @@ On ouvre l'app, la caméra est déjà là ; on présente les produits l'un aprè
 - **Produits incomplets** : colonne `products.incomplete_since` (nul = complet), nom nul permis seulement tant que le produit est incomplet et a un code. Action `create_incomplete` (création et, en Ajout, un scan de N enregistré comme les autres pour ×N et Annuler) ; `undo_scan` d'un scan qui a créé le produit supprime le produit (rien n'a bougé entre-temps : c'est la condition de la correction) ; `complete_product` ; `merge_product` (« C'est un produit que j'ai déjà » : le code et le stock passent sur le produit existant, l'incomplet disparaît).
 - **Retrait et code inconnu** : rien n'est écrit ; le toast propose « Mettre dans À compléter » (stock 0).
 - **Cadre** : ouverture sur le scanner, barre du bas Stock · Scanner · Courses, pastille d'état unique (rien quand tout va bien), un seul emplacement de toast, Réglages en écran plein avec Diagnostic.
-- **Système visuel** : `src/ui/tokens.css` (palettes Terracotta et Bleu, clair et sombre, `prefers-color-scheme`), `base.css` (composants), une feuille par zone (`frame.css`, `scanner.css`, `screens.css`). Polices Fraunces 400 et Manrope 400/600 auto-hébergées (OFL), `font-synthesis: none`.
+- **Système visuel** : `src/ui/tokens.css` (palettes Terracotta et Bleu, clair et sombre, `prefers-color-scheme`), `base.css` (composants), une feuille par zone (`frame.css`, `scanner.css`, `screens.css`). Polices Fraunces 400 et Manrope 400/600/700 auto-hébergées (OFL), `font-synthesis: none`.
 
 ## Étapes
 

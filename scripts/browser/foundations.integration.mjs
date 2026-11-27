@@ -90,11 +90,18 @@ try {
     await Promise.all([
       document.fonts.load('400 16px Manrope', 'Épicerie Œufs'),
       document.fonts.load('600 16px Manrope', 'Ajouter'),
+      document.fonts.load('700 16px Manrope', 'Ajouter'),
       document.fonts.load('400 28px Fraunces', 'Sacré bleu'),
     ]);
     if (![...document.fonts].every((face) => face.status === 'loaded'))
       throw Error('Font load failed');
   });
+  assert.equal(
+    await page.evaluate(() => getComputedStyle(document.querySelector('.btn')).fontWeight),
+    '700',
+    'Buttons use the real Manrope 700',
+  );
+  assert(await page.evaluate(() => document.fonts.check('700 16px Manrope')), 'Manrope 700 loaded');
   // Only real weights: no synthetic bold.
   assert.equal(
     await page.evaluate(() => getComputedStyle(document.body).fontSynthesis || 'none'),
