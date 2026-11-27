@@ -58,6 +58,7 @@ Lancée le 27 novembre 2026 sur le **Samsung** (Chrome, puis PWA installée), pi
 ## Reporté en phase 4 ou plus tard (relevé pendant la recette)
 
 - **Plusieurs codes-barres par produit** (décidé pour la phase 4, DECISIONS.md) : la recette l'a montré. Après « C'est un produit que j'ai déjà », le produit choisi perd son ancien code ; le paquet d'origine, scanné ensuite, revient en « À compléter » (Durum, point 15). Rien n'est perdu ni compté deux fois, mais il faut le fusionner une seconde fois.
+- **Phase 5 (performance)** : décodage ZXing à 104 ms par image en moyenne sur le Samsung, d'où une lecture en 0,5 à 0,75 s. Pistes : réduire la zone décodée à 640 px de large, ou utiliser `BarcodeDetector` natif quand Chrome Android le propose (avec ZXing en secours, iOS n'en ayant pas).
 
 Journal de la recette Samsung :
 
@@ -66,6 +67,8 @@ Journal de la recette Samsung :
 - Points 7 à 12 : OK. Vibration absente au départ : le téléphone était en mode Muet, où Android coupe les vibrations des sites ; en mode Vibreur, le test du Diagnostic et les scans vibrent. Comportement du système, noté au point 17 de RECETTE.md ; le flash et le son restent.
 - Points 13, 14 et 16 : OK (fiche sans clavier, catégorie par icône, seuil par stepper ; fusion ; palette Bleu et mode sombre).
 - Point 15 : OK. Le second compte (depuis le PC, pile locale) a scanné Durum 3 fois puis 4 fois sur 20 s : le Samsung a suivi seul (1 → 4 → 8). Le stock final, 12, a été vérifié requête par requête dans la base : le paquet d'origine de Durum avait perdu son code au point 14, il a été recréé en « À compléter » et compté ×4 (une création puis trois `adjust_scan` au total voulu), puis fusionné (8 + 4). Aucun double comptage.
+- Points 17 à 20 : OK. Rapport du Diagnostic (Chrome 158, Android) : objectif « camera 0, facing back » en 1080×1920 à 60 i/s, mise au point continue, lampe, zoom ×8 ; décodage 104 ms en moyenne (480 ms au plus) ; inconnu puis connu enchaînés sans attente (OFF a répondu en 0,25 s) ; produit sans code-barres créé depuis la recherche.
+- Corrigé pendant la recette : chaque ouverture de la caméra ouvrait d'abord l'objectif par défaut puis basculait sur « camera 0 » (≈ 0,9 s) ; l'objectif choisi automatiquement est désormais rouvert directement (`camera.test.ts`). Le rapport copié affichait « Last synchronized:: » (`diagnostics.test.ts`).
 
 ## Ce que la phase 4 doit savoir
 
