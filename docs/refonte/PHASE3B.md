@@ -46,7 +46,34 @@ Critères de fin (étape 7) : 5 codes différents sans appui → 5 mouvements ; 
 
 ## Recette sur téléphone
 
-Lancée le 27 novembre 2026 sur le **Samsung** (Chrome, puis PWA installée), pile locale servie par `phone:serve` ([RECETTE.md](RECETTE.md)). Résultat point par point : voir ci-dessous une fois la recette terminée.
+Lancée le 27 novembre 2026 sur le **Samsung** (Chrome, puis PWA installée), pile locale servie par `phone:serve` ([RECETTE.md](RECETTE.md)). Résultat (27 novembre 2026) :
+
+| #   | Point                                                      | Samsung Chrome                                 | Samsung PWA                                     | iPhone  |
+| --- | ---------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------- | ------- |
+| 1   | Ouverture sur le scanner, caméra                           | OK                                             | OK                                              | reporté |
+| 2   | 5 produits sans toucher                                    | OK                                             | OK (selon le propriétaire)                      | reporté |
+| 3   | Code tenu 3 s compté une fois                              | OK                                             | non refait                                      | reporté |
+| 4   | ×2 puis ×3, stock après « Envoi… »                         | OK                                             | OK (selon le propriétaire)                      | reporté |
+| 5   | Choix ×6                                                   | OK                                             | non refait                                      | reporté |
+| 6   | Annuler                                                    | OK                                             | non refait                                      | reporté |
+| 7   | Retrait                                                    | OK                                             | OK (selon le propriétaire)                      | reporté |
+| 8   | Inconnu en Retrait, mis de côté                            | OK                                             | non refait                                      | reporté |
+| 9   | Stock → Scanner : mode gardé, caméra relancée              | OK ; ouverture en deux temps corrigée          | OK ; correction non revérifiée sur le téléphone | reporté |
+| 10  | Verrouillage, retour                                       | OK                                             | OK (selon le propriétaire)                      | reporté |
+| 11  | Lampe, saisie d'un code                                    | OK                                             | non refait                                      | reporté |
+| 12  | Hors ligne                                                 | OK                                             | non refait                                      | reporté |
+| 13  | Compléter sans clavier                                     | OK                                             | —                                               | reporté |
+| 14  | « C'est un produit que j'ai déjà »                         | OK (code remplacé : phase 4, plusieurs codes)  | —                                               | reporté |
+| 15  | Deux téléphones (second compte depuis le PC)               | OK, vérifié requête par requête                | —                                               | reporté |
+| 16  | Palette Bleu, mode sombre                                  | OK                                             | —                                               | reporté |
+| 17  | Son et vibration                                           | OK (vibration coupée par Android en mode Muet) | OK (selon le propriétaire)                      | reporté |
+| 18  | Rapport de diagnostic                                      | OK ; « :: » corrigé                            | OK (« Display: PWA »)                           | reporté |
+| 19  | Inconnu puis connu sans attente                            | OK                                             | —                                               | reporté |
+| 20  | Produit sans code-barres depuis la recherche               | OK                                             | —                                               | reporté |
+| 21  | Retour haptique iPhone                                     | —                                              | —                                               | reporté |
+| —   | Mise à jour (bandeau Actualiser), installation, raccourcis | OK                                             | OK                                              | reporté |
+
+« Non refait » : points jugés déjà couverts par le propriétaire dans l'onglet (même moteur, même code).
 
 **Reporté, obligatoire avant la bascule en production** (une seule recette iPhone couvrira les phases 3b et 4) :
 
