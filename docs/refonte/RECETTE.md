@@ -43,6 +43,8 @@ npm run phone:serve -- --host IP_PC --allow IP_IPHONE --allow IP_SAMSUNG
 
 Si Windows demande d'autoriser Node.js, cocher **Réseaux privés** uniquement. Le terminal affiche deux adresses : `https://IP_PC:4443/` (l'app) et `http://IP_PC:4080/sacre-bleu-ca.crt` (le certificat à installer).
 
+> **Recette iPhone reportée** (27 novembre 2026, iPhone indisponible). La phase 3b a été recettée sur le Samsung seul. Une **seule recette iPhone couvrira la phase 3b et la phase 4**, et elle est **obligatoire avant la bascule en production**. Elle doit couvrir au minimum : la caméra dans Safari en onglet **et** dans la PWA installée (points 1, 2, 4, 7, 9, 10, 11) ; l'autorisation de la caméra au lancement de la PWA (iOS peut la redemander à chaque lancement) ; le retour haptique (points 17 et 21) ; l'installation du certificat (section 2) et son retrait après la recette (fin de la section 2).
+
 ## 2. Faire confiance au certificat (une fois par téléphone, 3 minutes)
 
 **iPhone**

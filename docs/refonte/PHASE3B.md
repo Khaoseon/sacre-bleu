@@ -44,6 +44,21 @@ Critères de fin (étape 7) : 5 codes différents sans appui → 5 mouvements ; 
 - 26 novembre 2026 : la suite `visual` a trouvé un effet React qui renvoyait la promesse de `window.scrollTo` (Chrome la rend désormais) : corrigé.
 - 26 novembre 2026 : Playwright WebKit sous Windows n'a pas de `MediaStream` : sous WebKit, la caméra est une piste factice (`camera-fixture.mjs`) ; le reste de la chaîne (session caméra, verrou de présentation, session de scan, mise en page) tourne réellement dans WebKit.
 
+## Recette sur téléphone
+
+Lancée le 27 novembre 2026 sur le **Samsung** (Chrome, puis PWA installée), pile locale servie par `phone:serve` ([RECETTE.md](RECETTE.md)). Résultat point par point : voir ci-dessous une fois la recette terminée.
+
+**Reporté, obligatoire avant la bascule en production** (une seule recette iPhone couvrira les phases 3b et 4) :
+
+- la caméra dans Safari en onglet et dans la PWA installée (lecture continue, ×N, Retrait, relance seule au retour, lampe, saisie d'un code) ;
+- l'autorisation de la caméra au lancement de la PWA iOS (iOS peut la redemander à chaque lancement : le redémarrage automatique doit alors laisser le bouton « Activer la caméra ») ;
+- le retour haptique (bascule système iOS 18, expérimental : utile, gênant ou absent ?) ;
+- l'installation du certificat de l'autorité locale, puis son retrait après la recette de la phase 4.
+
+## Reporté en phase 4 ou plus tard (relevé pendant la recette)
+
+- (à compléter pendant la recette)
+
 ## Ce que la phase 4 doit savoir
 
 - **Jetons et composants** : `src/ui/tokens.css` (rôles `--bg`, `--surface`, `--surface-2`, `--line`, `--ink`, `--muted`, `--accent`, `--add`, `--remove`, `--wait` et leurs `on-`/`-soft`, teintes de catégorie `--t-<clé>`), `base.css` (`.btn` et ses `data-variant`, champs, `.chip`, `.badge`, `.card`, `.quantity`, feuilles `dialog.modal`, `.toast`). Les écrans Stock et Courses gardent leurs anciennes classes, ré-habillées dans `screens.css` : à remplacer, pas à étendre. Manrope n'existe qu'en 400 et 600 (`font-synthesis: none`).
