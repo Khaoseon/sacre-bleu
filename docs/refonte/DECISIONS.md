@@ -95,7 +95,7 @@ Nouvel ordre au 26 novembre 2026 (remplace l'ordre du 25 novembre) :
 - **2** Écritures fluides (P5 et journal persistant) — **faite**.
 - **3a** Revue produit et maquettes ([PRODUIT.md](PRODUIT.md), [maquettes/](maquettes/)) — **faite**, sans toucher au code de l'app.
 - **3b** Système visuel, cadre de l'app et scanner (session continue, toast ×N, boîte « À compléter ») — **faite** (26 novembre 2026), recette sur téléphone à faire ([RECETTE.md](RECETTE.md)).
-- **4** Liste de courses, « Ranger les courses » et page stock, puis **bascule en production** (jour J, voir « Mise en production ») — en cours ([PHASE4.md](PHASE4.md)). Recette iPhone après la bascule.
+- **4** Liste de courses, « Ranger les courses » et page stock, puis **bascule en production** (jour J, voir « Mise en production ») — **faite** côté code (29 novembre 2026, [PHASE4.md](PHASE4.md)), recette Samsung à faire, puis jour J ([JOUR-J.md](JOUR-J.md)). Recette iPhone après la bascule.
 - **5** Réglages, réinitialisation du mot de passe, historique, Realtime, accessibilité, performance.
 
 Les écritures passent avant le scanner : la session continue suppose que les appuis rapides ne sont plus perdus (ST-1). Le système visuel est posé en 3b avec le cadre et le scanner, puis appliqué aux autres écrans en phase 4. Chaque phase a son propre chat ; ce qu'elle sait de la refonte vient d'`AGENTS.md`, de `CLAUDE.md` et de `docs/refonte/`.
