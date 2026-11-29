@@ -78,8 +78,21 @@ Chacun est prouvé par un test nommé dans la colonne « Preuve » ou ci-dessous
 
 Non prouvé ici : iOS et une vraie caméra (recette iPhone après la bascule), le Wake Lock réel (le test l’enregistre par un substitut ; recette point 28), le jour J lui-même (rien n’a été exécuté contre le projet hébergé).
 
+## Recette sur téléphone
+
+Faite le 29 novembre 2026 sur le **Samsung** (Chrome), pile locale servie par `phone:serve` ([RECETTE.md](RECETTE.md)), second compte ouvert sur le PC. Résultat :
+
+| Points                                                                                                                                                                        | Résultat                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Régression 3b : 1, 2, 4, 7, 9, 14                                                                                                                                             | OK                                                                                                      |
+| 22 à 27 (prénom, liste groupée, ajout, autre compte, cocher, éditeur de ligne)                                                                                                | OK, détaillés point par point                                                                           |
+| 28 à 39 (mode magasin, rangement, hors ligne, stock, fixer à N, fiche, recherche qui crée, codes multiples, concurrence, sans caméra, palettes, répétition de la mise à jour) | OK selon le propriétaire (« tous les tests nécessaires », résultat global, sans détail point par point) |
+
+Aucun KO. Rien n'a été relu dans la base locale après la recette (le propriétaire a indiqué qu'elle n'en garderait pas trace). La recette iPhone (phases 3b et 4) reste à faire **après la bascule**. Prochaine étape : le jour J, dans un chat dédié ([JOUR-J.md](JOUR-J.md)).
+
 ## Journal
 
+- 29 novembre 2026 : recette Samsung faite, aucun KO (voir « Recette sur téléphone »).
 - 29 novembre 2026 : phase 4 terminée côté code ; recette Samsung à faire ([RECETTE.md](RECETTE.md), section 3 bis), puis bascule dans un chat dédié ([JOUR-J.md](JOUR-J.md)).
 - 29 novembre 2026 : phase lancée. Plan posé et exécuté sans attendre : la migration est additive et ne touche que la pile locale ; aucun choix irréversible.
 - 29 novembre 2026 : défaut latent trouvé et corrigé à l'étape 1 : l'adaptateur Supabase refusait tout snapshot contenant un produit « À compléter » sans nom (« Contenu de la réserve illisible » au prochain rechargement complet) ; prouvé par `shared.integration.test.ts` contre l'ancien adaptateur.
