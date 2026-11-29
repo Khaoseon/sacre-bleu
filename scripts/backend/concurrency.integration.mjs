@@ -386,3 +386,24 @@ test('the same code given to two products at once is refused for the second one'
     ).rows;
     assert.deepEqual(owners, [{ product_id: first }]);
   }));
+test('two phones putting the same checked line away at once enter its stock once', async () =>
+  fixture(async (ctx) => {
+    const id = await product(ctx, 1);
+    await rpc(ctx.a, ctx.reserve, 'update_product', { product_id: id, minimum: 4 });
+    await rpc(ctx.a, ctx.reserve, 'mark_shopping', { product_id: id, checked: true });
+    const payload = { entries: [{ product_id: id, quantity: 3 }], marks: [id] };
+    const result = await blockedPair(
+      ctx.admin,
+      ctx.a,
+      ctx.b,
+      () => rpc(ctx.a, ctx.reserve, 'put_away', payload),
+      () => rpc(ctx.b, ctx.reserve, 'put_away', payload),
+    );
+    assert.ok(result.a.revision);
+    assert.equal(result.b.error?.code, 'PGRST');
+    assert.equal(JSON.parse(result.b.error.message).message, 'list_changed');
+    const stock = (
+      await ctx.admin.query('select quantity from public.product_stock where product_id=$1', [id])
+    ).rows[0].quantity;
+    assert.equal(stock, 4, 'Entered once: 1 + 3');
+  }));

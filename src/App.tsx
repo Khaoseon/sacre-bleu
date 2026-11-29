@@ -191,6 +191,7 @@ export default function App({
             store={store}
             locked={locked}
             back={leavePutAway}
+            notify={notify}
             done={(stored) => {
               setPage('courses');
               setFeedback({

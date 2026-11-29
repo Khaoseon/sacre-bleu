@@ -1,5 +1,14 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'La liste a changé sur l’autre téléphone. Vérifiez les articles cochés, puis rangez de nouveau.':
+    {
+      fr: 'La liste a changé sur l’autre téléphone. Vérifiez les articles cochés, puis rangez de nouveau.',
+      en: 'The list changed on the other phone. Check the ticked items, then put them away again.',
+    },
+  'La quantité a changé sur l’autre téléphone pendant « Fixer à N » : vérifiez le stock.': {
+    fr: 'La quantité a changé sur l’autre téléphone pendant « Fixer à N » : vérifiez le stock.',
+    en: 'The quantity changed on the other phone during “Set to N”: check the stock.',
+  },
   'Photo retirée.': { fr: 'Photo retirée.', en: 'Photo removed.' },
   'Saisir un code à la main': { fr: 'Saisir un code à la main', en: 'Type a code by hand' },
   'Stock et Courses marchent aussi sans caméra.': {

@@ -14,6 +14,7 @@ export const refonteVersions = [
   '20261126000600',
   '20261129000100',
   '20261129000200',
+  '20261129000300',
 ];
 const baselineTables = [
   'auth.users',

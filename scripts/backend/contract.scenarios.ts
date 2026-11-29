@@ -319,9 +319,10 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
     expect(
       await c.refuse('put_away', { entries: [{ product_id: c.id('cafe'), quantity: 0 }] }),
     ).toEqual({ code: '22023', reason: 'invalid_quantity' });
+    // Fence (phase 4 review): a line put away must still exist and be checked.
     expect(await c.refuse('put_away', { items: [crypto.randomUUID()] })).toEqual({
-      code: 'P0002',
-      reason: 'shopping_not_found',
+      code: '40001',
+      reason: 'list_changed',
     });
     const put = await c.run('put_away', {
       entries: [
@@ -620,6 +621,12 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
     ).toEqual({ code: 'P0002', reason: 'shopping_not_found' });
     expect(await c.stock('cafe')).toBe(0);
     expect(await c.revision()).toBe(before);
+    // The same automatic line put away twice: the second is refused, stock entered once.
+    await c.run('mark_shopping', { product_id: c.id('cafe'), checked: true });
+    const twice = { entries: [{ product_id: c.id('cafe'), quantity: 1 }], marks: [c.id('cafe')] };
+    await c.run('put_away', twice);
+    expect(await c.refuse('put_away', twice)).toEqual({ code: '40001', reason: 'list_changed' });
+    expect(await c.stock('cafe')).toBe(1);
   },
 
   async 'members write their own first name; receipts carry the member rows'(c) {

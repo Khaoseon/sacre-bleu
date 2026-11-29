@@ -728,8 +728,14 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
           markIds.some((id) => keepMarks.includes(id))
         )
           throw refusal('22023', 'invalid_payload');
-        if ([...itemIds, ...keepItems].some((id) => !snapshot.shopping.some((i) => i.id === id)))
+        if (keepItems.some((id) => !snapshot.shopping.some((i) => i.id === id)))
           throw refusal('P0002', 'shopping_not_found');
+        // Fence: what is put away is still on the list and still checked.
+        if (
+          itemIds.some((id) => !snapshot.shopping.some((i) => i.id === id && i.checked)) ||
+          markIds.some((id) => !snapshot.marks.some((m) => m.product_id === id && m.checked))
+        )
+          throw conflict('list_changed');
         const moves = entries(payload.entries ?? [], 'quantity', true).sort((a, b) =>
           a.id.localeCompare(b.id),
         );

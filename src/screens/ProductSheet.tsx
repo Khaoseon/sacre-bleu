@@ -48,6 +48,23 @@ export function ProductSheet({
   const [code, setCode] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
   const photo = useRef<HTMLInputElement>(null);
+  // A write already sent when the sheet closes still reports its refusal (global message).
+  const open = useRef(true);
+  useEffect(
+    () => () => {
+      open.current = false;
+    },
+    [],
+  );
+  const settle = (outcome: { status: string; message?: string }) => {
+    if (open.current)
+      setStatus(
+        outcome.status === 'done'
+          ? { kind: 'idle' }
+          : { kind: 'error', text: outcome.message ?? '' },
+      );
+    else if (outcome.status !== 'done' && outcome.message) notify(outcome.message, { error: true });
+  };
   // Threshold and target: a local draft, sent after a short pause, then the confirmed value.
   const [draft, setDraft] = useState<{ minimum: number | null; target: number | null } | null>(
     null,
@@ -79,10 +96,8 @@ export function ProductSheet({
       }
       setStatus({ kind: 'sending' });
       const outcome = await submitted.settled;
-      setDraft(null);
-      setStatus(
-        outcome.status === 'done' ? { kind: 'idle' } : { kind: 'error', text: outcome.message },
-      );
+      if (open.current) setDraft(null);
+      settle(outcome);
     }, THRESHOLD_QUIET_MS);
     return () => clearTimeout(timer);
   }, [draft, product.id, store]);
@@ -98,9 +113,7 @@ export function ProductSheet({
     }
     setStatus({ kind: 'sending' });
     const outcome = await submitted.settled;
-    setStatus(
-      outcome.status === 'done' ? { kind: 'idle' } : { kind: 'error', text: outcome.message },
-    );
+    settle(outcome);
     return outcome.status === 'done';
   }
   const size = fields.size.trim() ? Number(fields.size.replace(',', '.')) : null;

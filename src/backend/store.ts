@@ -43,6 +43,8 @@ const JOURNAL_UNREADABLE =
   'La demande en attente est illisible. Déconnectez-vous puis reconnectez-vous pour consulter le stock confirmé.';
 const JOURNAL_STUCK =
   'Le journal des demandes n’a pas pu être mis à jour. Déconnectez-vous puis reconnectez-vous avant toute modification.';
+const FIXED_MISSED =
+  'La quantité a changé sur l’autre téléphone pendant « Fixer à N » : vérifiez le stock.';
 const JOURNAL_FULL =
   'Impossible de conserver la clé de reprise sur cet appareil. Aucune demande envoyée.';
 
@@ -250,6 +252,8 @@ export class SharedPantryStore {
   /** The displayed error comes from a failed read and goes with the next good one. */
   private readFailed = false;
   private lastContact = 0;
+  /** « Fixer à N » targets waiting for their batch: checked against the receipt. */
+  private fixed = new Map<string, number>();
   private lastCreated = 0;
   constructor(
     readonly backend: ReserveBackend,
@@ -805,10 +809,13 @@ export class SharedPantryStore {
     if (intent.batch || intent.quiet) {
       // Grouped taps are silent: the row shows the confirmed value without its pending delta.
       // A quiet intention's screen reads its receipt from the outcome.
+      const missed = this.missedTargets(intent, confirmed.snapshot ?? this.view.snapshot);
       this.publish({
         ...confirmed,
         ...this.derive(),
         ...(wasUncertain ? { error: this.restingError() } : {}),
+        // The other phone moved the stock meanwhile: the delta did not give N. Said, not hidden.
+        ...(missed ? { error: FIXED_MISSED } : {}),
       });
       this.resolve(intent.id, { status: 'done', receipt });
       return;
@@ -857,10 +864,23 @@ export class SharedPantryStore {
     });
     this.resolve(intent.id, { status: 'done', receipt });
   }
+  /** « Fixer à N » targets of this batch whose confirmed quantity is not N (none: null). */
+  private missedTargets(intent: PendingIntent, snapshot: ReserveSnapshot | null) {
+    if (!intent.batch || !this.fixed.size || this.queue.some((i) => i.batch)) return null;
+    let missed = false;
+    for (const [id, target] of [...this.fixed]) {
+      const row = snapshot?.products.find((p) => p.id === id);
+      this.fixed.delete(id);
+      if (row && row.quantity !== target) missed = true;
+    }
+    return missed || null;
+  }
   /** A refusal is final: nothing was written. The intention leaves and the state is reread. */
   private async refuse(intent: PendingIntent, failure: BackendError) {
     const step = intent.steps[intent.index];
     const deltas = step.command.action === 'stock_batch' ? step.command.payload.deltas : [];
+    // A refused batch shows « Refusé » on its rows: its « Fixer à N » targets are void.
+    for (const entry of deltas) this.fixed.delete(entry.product_id);
     if (intent.batch && deltas.length > 1 && productRefusals.includes(failure.reason ?? '')) {
       // stock_batch is all or none: each product is retried alone to isolate the refused one.
       const singles = deltas.map((entry) => ({
@@ -931,7 +951,10 @@ export class SharedPantryStore {
     if (!confirmed || !Number.isSafeInteger(target) || target < 0 || target > MAX_QUANTITY)
       return false;
     const delta = deltaToReach(confirmed.quantity, this.view.stock[p.id]?.delta ?? 0, target);
-    return delta === 0 ? true : this.changeStock(p, delta);
+    if (delta === 0) return true;
+    if (!this.changeStock(p, delta)) return false;
+    this.fixed.set(p.id, target);
+    return true;
   }
   /**
    * One tap on ± (or a direct quantity): joins the batch not sent yet (one delta per product),
@@ -940,6 +963,8 @@ export class SharedPantryStore {
    */
   changeStock(p: Pick<Product, 'id'>, delta: number): boolean {
     if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > MAX_QUANTITY) return false;
+    // A later tap changes what was asked: the « Fixer à N » check no longer applies.
+    this.fixed.delete(p.id);
     if (!this.writable) {
       this.publish({ error: 'Actualisez la réserve avant de la modifier.' });
       return false;

@@ -20,6 +20,7 @@ export function PutAwayScreen({
   locked,
   back,
   done,
+  notify,
 }: {
   state: State;
   view: SharedView;
@@ -27,6 +28,8 @@ export function PutAwayScreen({
   locked: boolean;
   back: () => void;
   done: (stored: number) => void;
+  /** Reports an outcome once the screen is gone (the user changed tab while sending). */
+  notify: (text: string, options?: { error?: boolean }) => void;
 }) {
   const [choices, setChoices] = useState<Record<string, PutAwayChoice>>({});
   const [phase, setPhase] = useState<Phase>({ kind: 'editing' });
@@ -74,9 +77,12 @@ export function PutAwayScreen({
     }
     setPhase({ kind: 'sending', id: submitted.id });
     const outcome = await submitted.settled;
-    if (!mounted.current) return;
-    if (outcome.status === 'done') done(plan.entries.length);
-    else setPhase({ kind: 'editing', error: outcome.message });
+    if (outcome.status === 'done') {
+      if (mounted.current) done(plan.entries.length);
+      else notify(plural('stored', plan.entries.length));
+    } else if (mounted.current) setPhase({ kind: 'editing', error: outcome.message });
+    // Left meanwhile: the refusal must still reach the user (nothing was put away).
+    else notify(outcome.message, { error: true });
   }
 
   return (

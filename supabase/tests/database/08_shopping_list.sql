@@ -107,7 +107,7 @@ select lives_ok($$select pg_temp.act('mark_shopping',jsonb_build_object('product
 select lives_ok($$select pg_temp.act('update_shopping',jsonb_build_object('shopping_id',(select id from public.shopping_items where product_id = pg_temp.riz()::uuid),'checked',true))$$,'Rice in the cart');
 insert into fixture values ('rev1',to_jsonb(public.get_reserve_revision(pg_temp.r())));
 select is(pg_temp.code($$select pg_temp.act('put_away',jsonb_build_object('entries',jsonb_build_array(jsonb_build_object('product_id',pg_temp.lait(),'quantity',0))))$$),'invalid_quantity','Put-away quantities are positive');
-select is(pg_temp.code($$select pg_temp.act('put_away',jsonb_build_object('items',jsonb_build_array('00000000-0000-0000-0000-000000000999')))$$),'shopping_not_found','Unknown cart item refused');
+select is(pg_temp.code($$select pg_temp.act('put_away',jsonb_build_object('items',jsonb_build_array('00000000-0000-0000-0000-000000000999')))$$)::jsonb->>'message','list_changed','Unknown cart item refused');
 insert into fixture values ('put',pg_temp.act('put_away',jsonb_build_object(
   'entries',jsonb_build_array(jsonb_build_object('product_id',pg_temp.lait(),'quantity',2),jsonb_build_object('product_id',pg_temp.riz(),'quantity',7)),
   'items',(select jsonb_agg(id) from public.shopping_items where product_id = pg_temp.riz()::uuid),

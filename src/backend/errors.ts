@@ -26,6 +26,8 @@ const reasons: Record<string, string> = {
     'Demande trop ancienne pour être vérifiée. Actualisez la réserve avant de recommencer.',
   name_required: 'Donnez un nom au produit.',
   product_complete: 'Ce produit est déjà complet. Actualisez la réserve.',
+  list_changed:
+    'La liste a changé sur l’autre téléphone. Vérifiez les articles cochés, puis rangez de nouveau.',
   scan_stale:
     'La réserve a changé. Ce scan ne peut plus être ajusté ou annulé ; scannez à nouveau.',
 };

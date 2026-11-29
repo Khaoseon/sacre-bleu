@@ -132,10 +132,22 @@ select lives_ok($$select pg_temp.act('mark_shopping',jsonb_build_object('product
 select lives_ok($$select pg_temp.act('delete_shopping',jsonb_build_object('shopping_id',pg_temp.free()))$$,'The other phone deletes the line');
 insert into fixture values ('before2',to_jsonb(pg_temp.revision()));
 select is(pg_temp.code($$select pg_temp.act('put_away',jsonb_build_object('entries',jsonb_build_array(jsonb_build_object('product_id',pg_temp.cafe(),'quantity',3)),
-  'items',jsonb_build_array(pg_temp.free()),'marks',jsonb_build_array(pg_temp.cafe())))$$),'shopping_not_found','Refused');
+  'items',jsonb_build_array(pg_temp.free()),'marks',jsonb_build_array(pg_temp.cafe())))$$)::jsonb->>'message','list_changed','Refused: the line is gone');
 select is(pg_temp.stock(pg_temp.cafe()),0,'Nothing entered');
 select is((pg_temp.mark(pg_temp.cafe())).checked,true,'Nothing unchecked');
 select is(pg_temp.revision(),(pg_temp.got('before2')#>>'{}')::bigint,'No revision');
+
+-- Review fence: the same checked line put away by both phones enters its stock once; a line
+-- the other phone unchecked is not put away.
+select lives_ok($$select pg_temp.act('put_away',jsonb_build_object('entries',jsonb_build_array(jsonb_build_object('product_id',pg_temp.cafe(),'quantity',3)),
+  'marks',jsonb_build_array(pg_temp.cafe())))$$,'First phone puts Café away');
+select is(pg_temp.stock(pg_temp.cafe()),3,'Stock entered');
+select is(pg_temp.code($$select pg_temp.act('put_away',jsonb_build_object('entries',jsonb_build_array(jsonb_build_object('product_id',pg_temp.cafe(),'quantity',3)),
+  'marks',jsonb_build_array(pg_temp.cafe())))$$)::jsonb->>'message','list_changed','Second phone, same line: refused');
+select is(pg_temp.stock(pg_temp.cafe()),3,'Never entered twice');
+select lives_ok($$select pg_temp.act('add_shopping',jsonb_build_object('id',pg_temp.free(),'name','Citrons','quantity',3))$$,'A free line, not checked');
+select is(pg_temp.code($$select pg_temp.act('put_away',jsonb_build_object('items',jsonb_build_array(pg_temp.free())))$$)::jsonb->>'message','list_changed','An unchecked line is not put away');
+select is((select count(*) from public.shopping_items where id = pg_temp.free()::uuid),1::bigint,'It stays on the list');
 
 -- Outsider: neither reads nor writes codes.
 reset role;

@@ -1109,3 +1109,29 @@ describe('phase 4: put away, direct quantities, thresholds', () => {
     expect(f.store.getSnapshot().rows).toEqual({});
   });
 });
+describe('phase 4 review: « Fixer à N » when the other phone wrote meanwhile', () => {
+  it('says so when the confirmed quantity after the receipt is not N', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 3)]));
+    await f.store.refresh();
+    expect(f.store.setStock({ id: 'p' }, 5)).toBe(true);
+    // The server had 1 (the other phone took 2): +2 gives 3, not 5.
+    f.execute.mockResolvedValueOnce(moved(2, product('p', 3)));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(f.store.getSnapshot().error).toContain('Fixer à N');
+  });
+  it('stays silent when N is reached, and a later tap cancels the check', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 3)]));
+    await f.store.refresh();
+    f.store.setStock({ id: 'p' }, 5);
+    f.execute.mockResolvedValueOnce(moved(2, product('p', 5)));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(f.store.getSnapshot().error).toBe('');
+    f.store.setStock({ id: 'p' }, 7);
+    f.store.changeStock({ id: 'p' }, 1);
+    f.execute.mockResolvedValueOnce(moved(3, product('p', 8)));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(f.store.getSnapshot().error).toBe('');
+  });
+});
