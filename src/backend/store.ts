@@ -1,4 +1,10 @@
-import type { MutationReceipt, ReserveBackend, ReserveCommand, ReserveSnapshot } from './contracts';
+import type {
+  MutationReceipt,
+  ProductFields,
+  ReserveBackend,
+  ReserveCommand,
+  ReserveSnapshot,
+} from './contracts';
 import { backendError, BackendError } from './errors';
 import { applyReceipt, patchable } from './receipts';
 import {
@@ -1277,6 +1283,33 @@ export class SharedPantryStore {
       'Courses mises à jour.',
     );
   }
+  /**
+   * Checking a line or changing its quantity from the shopping screen: quiet, the line shows
+   * its own pending state (view.rows) and nothing is shown as done before the receipt.
+   */
+  submitShopping(
+    id: string,
+    patch: { checked?: boolean; quantity?: number; category_id?: string | null },
+  ) {
+    const product = autoLineProduct(id);
+    const { category_id, ...line } = patch;
+    return this.submit(
+      [
+        product
+          ? { action: 'mark_shopping', payload: { product_id: product, ...line } }
+          : {
+              action: 'update_shopping',
+              payload: {
+                shopping_id: id,
+                ...line,
+                ...('category_id' in patch ? { category_id } : {}),
+              },
+            },
+      ],
+      'Courses mises à jour.',
+      { quiet: true },
+    );
+  }
   /** Removing a computed line dismisses it until the stock comes back up. */
   deleteShopping(id: string) {
     const product = autoLineProduct(id);
@@ -1312,6 +1345,17 @@ export class SharedPantryStore {
         },
       ],
       'Seuil enregistré.',
+      { productId, quiet: true },
+    );
+  }
+  /** Name, brand, package or category from the product sheet: quiet, shown on the sheet. */
+  submitProductUpdate(
+    productId: string,
+    fields: Partial<Pick<ProductFields, 'name' | 'brand' | 'size' | 'unit' | 'category_id'>>,
+  ) {
+    return this.submit(
+      [{ action: 'update_product', payload: { product_id: productId, ...fields } }],
+      'Produit enregistré.',
       { productId, quiet: true },
     );
   }

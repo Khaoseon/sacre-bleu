@@ -79,7 +79,7 @@ export function CompleteSheet({
       <Modal title={t('C’est un produit que j’ai déjà')} close={() => setMerging(false)}>
         <p className="form-note">
           {t(
-            'Le code {0} et le stock ({1}) passent sur le produit choisi ; son ancien code est remplacé.',
+            'Le code {0} et le stock ({1}) passent sur le produit choisi, qui garde aussi son code actuel.',
             {
               0: product.barcode ?? '',
               1: number(product.quantity),

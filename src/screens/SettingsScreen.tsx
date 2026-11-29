@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight, ClipboardCopy, Stethoscope } from 'lucide-react';
 import { t, locale, number } from '../i18n';
-import type { SharedView } from '../backend/store';
+import type { SharedPantryStore, SharedView } from '../backend/store';
 import { AppearanceSettings, type ThemeController } from '../AppearanceSettings';
 import { AppInformation } from '../AppInformation';
 import { knownCameras } from '../scanner/camera';
@@ -22,12 +22,14 @@ import type { ProductProvider } from '../productInfo';
 export function SettingsScreen({
   theme,
   view,
+  store,
   accountSettings,
   productProvider,
   back,
 }: {
   theme: ThemeController;
   view: SharedView;
+  store?: SharedPantryStore;
   accountSettings?: ReactNode;
   productProvider?: ProductProvider;
   back: () => void;
@@ -97,6 +99,7 @@ export function SettingsScreen({
         </section>
         <section className="settings-section" aria-labelledby="settings-account">
           <h2 id="settings-account">{t('Compte et réserve')}</h2>
+          {store && <MemberName store={store} view={view} />}
           {accountSettings}
         </section>
         <button className="settings-row" onClick={() => setDiagnostic(true)}>
@@ -122,6 +125,50 @@ export function SettingsScreen({
         </section>
       </div>
     </div>
+  );
+}
+
+/** The first name shown on the shopping lines this account adds (phase 4). */
+function MemberName({ store, view }: { store: SharedPantryStore; view: SharedView }) {
+  const saved = view.snapshot?.members.find((m) => m.user_id === store.userId)?.display_name ?? '';
+  const [name, setName] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setName(saved), [saved]);
+  const changed = name.trim() !== saved;
+  return (
+    <form
+      className="member-name"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!changed || busy) return;
+        setBusy(true);
+        try {
+          await store.setMemberName(name);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <label>
+        {t('Votre prénom')}
+        <input
+          value={name}
+          maxLength={40}
+          autoComplete="given-name"
+          onChange={(event) => setName(event.target.value)}
+          placeholder={t('Affiché sur les articles que vous ajoutez')}
+        />
+      </label>
+      {changed && (
+        <button className="btn" type="submit" disabled={busy || !store.writable}>
+          {busy ? <span className="spin" aria-hidden="true" /> : null}
+          {busy ? t('Enregistrement…') : t('Enregistrer')}
+        </button>
+      )}
+      <p className="form-note">
+        {t('Son initiale apparaît sur les articles que vous ajoutez à la liste de courses.')}
+      </p>
+    </form>
   );
 }
 

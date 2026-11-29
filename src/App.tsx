@@ -1,22 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Archive, Check, CircleHelp, ScanLine, ShoppingBasket, Trash2, X } from 'lucide-react';
-import { t, message, number, categoryLabel, productName, useLanguage } from './i18n';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Archive, Check, CircleHelp, ScanLine, ShoppingBasket, X } from 'lucide-react';
+import { t, message, number, plural, useLanguage } from './i18n';
 import type { DisplayMessage } from './i18n';
-import {
-  Modal,
-  ProductForm,
-  ProductImage,
-  ProductAttribution,
-  Quantity,
-  packageLabel,
-  type Editor,
-} from './components';
-import { ScanRecognition, type Product } from './model';
+import { ScanRecognition } from './model';
 import type { ThemeController } from './AppearanceSettings';
 import { snapshotState, type SharedPantryStore, type SharedView } from './backend/store';
 import type { ProductProvider } from './productInfo';
 import { useUpdateBlocker } from './AppUpdates';
-import { Shopping, Replenishment } from './Shopping';
 import { ScanSession } from './scanner/session';
 import { diagnostics } from './scanner/diagnostics';
 import { playFeedback } from './scanner/feedback';
@@ -25,8 +15,11 @@ import { ScannerScreen, useSession } from './screens/ScannerScreen';
 import { StockScreen } from './screens/StockScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { CompleteSheet } from './screens/CompleteSheet';
+import { CoursesScreen, type Notify } from './screens/CoursesScreen';
+import { PutAwayScreen } from './screens/PutAwayScreen';
+import { CreateSheet, ProductSheet } from './screens/ProductSheet';
 
-export type Page = 'scanner' | 'stock' | 'courses' | 'settings';
+export type Page = 'scanner' | 'stock' | 'courses' | 'ranger' | 'settings';
 const pages: Page[] = ['scanner', 'stock', 'courses', 'settings'];
 /** ?page=courses / ?mode=remove (PWA shortcuts), read once then removed from the address. */
 function initialPage(): Page {
@@ -35,6 +28,7 @@ function initialPage(): Page {
   const page = params.get('page') as Page | null;
   return page && pages.includes(page) ? page : 'scanner';
 }
+type Feedback = { text: DisplayMessage; error?: boolean; undo?: () => void };
 
 /** The app frame: Scanner (opening screen), Stock, Courses, Settings; one toast zone. */
 export default function App({
@@ -73,10 +67,8 @@ export default function App({
   const scan = useSession(session);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [completeId, setCompleteId] = useState<string | null>(null);
-  const [editor, setEditor] = useState<Editor | null>(null);
-  const [deleting, setDeleting] = useState<Product | null>(null);
-  const [replenishment, setReplenishment] = useState(false);
-  const [shoppingName, setShoppingName] = useState('');
+  const [creating, setCreating] = useState<string | null>(null);
+  const [shoppingDraft, setShoppingDraft] = useState('');
   const detail = state.products.find((p) => p.id === detailId);
   const completing = state.products.find((p) => p.id === completeId);
   useEffect(() => {
@@ -88,26 +80,26 @@ export default function App({
     void store.flush();
     window.scrollTo({ top: 0 });
   }, [page, store]);
-  const [feedback, setFeedback] = useState<{ text: DisplayMessage; error?: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   useEffect(() => {
     if (view.error && !view.uncertain) setFeedback({ text: view.error, error: true });
     else if (view.notice) setFeedback({ text: view.notice });
-    else setFeedback(null);
   }, [view.error, view.notice, view.completed, view.uncertain]);
   useEffect(() => {
     if (!feedback || feedback.error) return;
-    const timer = setTimeout(() => setFeedback(null), 5000);
+    const timer = setTimeout(() => setFeedback(null), feedback.undo ? 8000 : 5000);
     return () => clearTimeout(timer);
   }, [feedback]);
-  useEffect(() => {
-    if (view.completionLabel === 'Produit supprimé.') setDeleting(null);
-  }, [view.completed]);
+  const notify: Notify = useCallback(
+    (text, options = {}) => setFeedback({ text, error: options.error, undo: options.undo }),
+    [],
+  );
   useUpdateBlocker(() => {
     if (store.getSnapshot().queue.length)
       return 'Terminez ou vérifiez l’opération en cours avant d’actualiser.';
-    if (editor || detailId || deleting || replenishment || completeId)
+    if (detailId || completeId || creating || page === 'ranger')
       return 'Terminez ou fermez le formulaire ouvert avant d’actualiser.';
-    if (shoppingName) return 'Terminez ou effacez la saisie dans À acheter avant d’actualiser.';
+    if (shoppingDraft) return 'Terminez ou effacez la saisie dans À acheter avant d’actualiser.';
     if (page === 'scanner') return 'Revenez à Stock ou À acheter avant d’actualiser.';
     return null;
   });
@@ -118,6 +110,7 @@ export default function App({
     setPage(next);
     setFeedback(null);
   };
+  const leavePutAway = useCallback(() => setPage('courses'), []);
   const showToast = feedback && page !== 'scanner' && page !== 'settings';
   return (
     <div className="app-shell" data-page={page}>
@@ -144,49 +137,47 @@ export default function App({
               if (product?.incompleteSince) setCompleteId(id);
               else setDetailId(id);
             }}
-            create={(name) => setEditor({ name })}
+            create={setCreating}
             openIncomplete={setCompleteId}
-            replenish={() => setReplenishment(true)}
             openSettings={() => go('settings')}
             openScanner={() => go('scanner')}
+            notify={notify}
           />
         </div>
-        <div hidden={page !== 'courses'} className="page screen-courses">
-          <header className="page-heading">
-            <img src="/logo.png" width="36" height="36" alt="" />
-            <h1>{t('Courses')}</h1>
-            {pill}
-          </header>
-          <Shopping
-            active={page === 'courses'}
-            noticeBlocked={!!feedback?.error}
+        <div hidden={page !== 'courses'} className="screen-courses">
+          <CoursesScreen
             state={state}
+            view={view}
+            store={store}
             locked={locked}
-            pendingRows={view.rows}
-            draft={shoppingName}
-            setDraft={setShoppingName}
-            add={(name, quantity, productId) => store.addShopping(name, quantity, productId)}
-            restore={async (item) => {
-              const restored = await store.addShopping(
-                item.name,
-                Math.max(1, item.quantity),
-                item.productId,
-              );
-              return restored === true ? true : store.getSnapshot().uncertain ? 'pending' : false;
-            }}
-            replenish={() => setReplenishment(true)}
-            update={(id, patch) => void store.updateShopping(id, patch)}
-            remove={async (id) => {
-              setFeedback(null);
-              return store.deleteShopping(id);
-            }}
-            clear={() => void store.clearChecked()}
+            pill={pill}
+            active={page === 'courses'}
+            draft={shoppingDraft}
+            setDraft={setShoppingDraft}
+            notify={notify}
+            putAway={() => go('ranger')}
           />
         </div>
+        {page === 'ranger' && (
+          <PutAwayScreen
+            state={state}
+            view={view}
+            store={store}
+            locked={locked}
+            back={leavePutAway}
+            done={(stored) => {
+              setPage('courses');
+              setFeedback({
+                text: stored ? plural('stored', stored) : t('Liste mise à jour · stock inchangé'),
+              });
+            }}
+          />
+        )}
         {page === 'settings' && (
           <SettingsScreen
             theme={theme}
             view={view}
+            store={store}
             accountSettings={accountSettings}
             productProvider={productProvider}
             back={() => go('stock')}
@@ -216,7 +207,7 @@ export default function App({
           {page !== 'scanner' && scan.count > 0 && <span className="tab-dot" aria-hidden="true" />}
         </button>
         <button
-          aria-current={page === 'courses' ? 'page' : undefined}
+          aria-current={page === 'courses' || page === 'ranger' ? 'page' : undefined}
           onClick={() => go('courses')}
         >
           <ShoppingBasket size={24} aria-hidden="true" />
@@ -228,7 +219,14 @@ export default function App({
           )}
         </button>
       </nav>
-      <div className="toast-zone">
+      <div
+        className="toast-zone"
+        data-dock={
+          (page === 'courses' && state.shopping.some((i) => i.checked)) ||
+          page === 'ranger' ||
+          undefined
+        }
+      >
         {showToast && (
           <div
             className={`toast ${feedback.error ? 'error' : ''}`}
@@ -240,20 +238,24 @@ export default function App({
               <Check size={18} aria-hidden="true" />
             )}
             <span>{message(feedback.text)}</span>
+            {feedback.undo && (
+              <button
+                disabled={locked}
+                onClick={() => {
+                  const undo = feedback.undo!;
+                  setFeedback(null);
+                  undo();
+                }}
+              >
+                {t('Annuler')}
+              </button>
+            )}
             <button aria-label={t('Fermer le message')} onClick={() => setFeedback(null)}>
               <X size={17} />
             </button>
           </div>
         )}
       </div>
-      {replenishment && (
-        <Replenishment
-          state={state}
-          locked={locked}
-          add={(name, quantity, productId) => store.addShopping(name, quantity, productId)}
-          close={() => setReplenishment(false)}
-        />
-      )}
       {completing && (
         <CompleteSheet
           key={completing.id}
@@ -265,121 +267,28 @@ export default function App({
           close={() => setCompleteId(null)}
         />
       )}
-      {detail && !editor && !deleting && (
-        <Modal title={productName(detail)} close={() => setDetailId(null)}>
-          <div className="object-detail">
-            <ProductImage product={detail} describe />
-            <p>
-              {[
-                detail.brand,
-                packageLabel(detail),
-                detail.category && categoryLabel(detail.category),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-            {detail.barcode && <p>{detail.barcode}</p>}
-            <p className="stock-status">
-              {detail.quantity === 0
-                ? t('Épuisé')
-                : detail.minimum !== undefined && detail.quantity < detail.minimum
-                  ? t('Stock bas · minimum') + ' ' + number(detail.minimum)
-                  : t('Quantité en stock')}
-            </p>
-            <Quantity
-              name={productName(detail)}
-              value={detail.quantity}
-              locked={locked}
-              pending={view.stock[detail.id]}
-              refused={!!view.refused[detail.id]}
-              onChange={(delta) => store.changeStock(detail, delta)}
-            />
-            <div className="detail-actions">
-              <button
-                className="btn"
-                disabled={locked}
-                onClick={() => void store.addShopping(detail.name, 1, detail.id)}
-              >
-                <ShoppingBasket size={18} aria-hidden="true" />
-                {t('Ajouter aux courses')}
-              </button>
-              <button
-                className="btn"
-                data-variant="secondary"
-                disabled={locked}
-                onClick={() => {
-                  setDetailId(null);
-                  setEditor({ product: detail });
-                }}
-              >
-                {t('Modifier le produit')}
-              </button>
-            </div>
-            {detail.external && (
-              <details className="image-attribution">
-                <summary>{t('Source et crédits')}</summary>
-                <ProductAttribution
-                  barcode={detail.external.barcode}
-                  image={!detail.photo && !!detail.external.imageUrl}
-                />
-              </details>
-            )}
-          </div>
-        </Modal>
-      )}
-      {editor && (
-        <ProductForm
-          editor={editor}
-          categories={state.categories}
-          blocked={locked}
-          close={() => setEditor(null)}
-          onSave={async (product) => {
-            const success = await store.saveProduct(product, !!editor.product);
-            if (!success) throw new Error(store.getSnapshot().error);
-            setEditor(null);
-            return true;
-          }}
-          onDelete={(p) => {
-            setEditor(null);
-            setDeleting(p);
-          }}
+      {detail && (
+        <ProductSheet
+          key={detail.id}
+          product={detail}
+          state={state}
+          view={view}
+          store={store}
+          close={() => setDetailId(null)}
+          notify={notify}
         />
       )}
-      {deleting && (
-        <Modal
-          title={t('Supprimer ce produit ?')}
-          close={() => setDeleting(null)}
-          error={feedback?.error ? feedback.text : undefined}
-        >
-          <p className="form-note">
-            {t('La fiche «')} {productName(deleting)}{' '}
-            {t(
-              '» et son stock seront supprimés. Les éventuels articles de courses resteront comme articles libres.',
-            )}
-          </p>
-          <div className="confirm-actions">
-            <button
-              className="btn"
-              data-variant="secondary"
-              onClick={() => {
-                setEditor({ product: deleting });
-                setDeleting(null);
-              }}
-            >
-              {t('Conserver')}
-            </button>
-            <button
-              className="btn"
-              data-variant="danger-filled"
-              disabled={locked}
-              onClick={async () => {
-                if (await store.deleteProduct(deleting.id)) setDeleting(null);
-              }}
-            >
-              <Trash2 size={17} aria-hidden="true" /> {t('Supprimer')}
-            </button>
-          </div>
-        </Modal>
+      {creating !== null && (
+        <CreateSheet
+          name={creating}
+          state={state}
+          store={store}
+          close={() => setCreating(null)}
+          created={(id) => {
+            setCreating(null);
+            setDetailId(id);
+          }}
+        />
       )}
     </div>
   );

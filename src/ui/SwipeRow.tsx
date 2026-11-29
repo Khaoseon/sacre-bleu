@@ -1,35 +1,39 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Trash2 } from 'lucide-react';
-import { t } from '../i18n';
+import { Trash2, type LucideIcon } from 'lucide-react';
 
 const revealWidth = 104;
 
-/** A drag only reveals an explicit action. It never performs a mutation. */
-export function ShoppingSwipeRow({
+/**
+ * A drag to the left only reveals an explicit action (Ignorer, Supprimer). It never performs
+ * a mutation; the same action exists in the line editor for keyboard use.
+ */
+export function SwipeRow({
   children,
-  checked,
   locked,
   active,
   open,
   reveal,
   remove,
-  name,
+  actionText,
+  actionLabel,
+  icon: Icon = Trash2,
   motionId,
 }: {
   children: ReactNode;
-  checked: boolean;
   locked: boolean;
   active: boolean;
   open: boolean;
   reveal: (open: boolean) => void;
   remove: () => void;
-  name: string;
+  actionText: string;
+  actionLabel: string;
+  icon?: LucideIcon;
   motionId: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
-  const latest = useRef({ checked, locked, active, open, reveal });
-  latest.current = { checked, locked, active, open, reveal };
+  const latest = useRef({ locked, active, open, reveal });
+  latest.current = { locked, active, open, reveal };
   const suppressUntil = useRef(0);
   const cancelGesture = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -53,26 +57,18 @@ export function ShoppingSwipeRow({
       frame = 0;
       host.classList.remove('dragging');
       paint(
-        latest.current.open &&
-          latest.current.active &&
-          latest.current.checked &&
-          !latest.current.locked
-          ? -revealWidth
-          : 0,
+        latest.current.open && latest.current.active && !latest.current.locked ? -revealWidth : 0,
       );
     };
     cancelGesture.current = cancel;
     const unavailable = () =>
-      !latest.current.checked ||
-      latest.current.locked ||
-      !latest.current.active ||
-      !!document.querySelector('dialog[open]');
+      latest.current.locked || !latest.current.active || !!document.querySelector('dialog[open]');
     const start = (event: TouchEvent) => {
       if (event.touches.length !== 1) return cancel();
       suppressUntil.current = 0;
       if (unavailable() || event.touches.length !== 1) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (!target || target.closest('summary,.shopping-options,.swipe-delete')) return;
+      if (!target || target.closest('.line-editor,.swipe-delete,input,select')) return;
       const touch = event.touches[0];
       if (touch.clientX < 24 || touch.clientX > innerWidth - 24) return;
       const transform = getComputedStyle(panel).transform;
@@ -144,11 +140,11 @@ export function ShoppingSwipeRow({
   }, []);
   useLayoutEffect(() => {
     cancelGesture.current?.();
-    if (!active || !checked || locked) reveal(false);
+    if (!active || locked) reveal(false);
     root.current?.classList.remove('dragging');
     if (surface.current)
-      surface.current.style.transform = `translate3d(${open && active && checked && !locked ? -revealWidth : 0}px,0,0)`;
-  }, [open, active, checked, locked]);
+      surface.current.style.transform = `translate3d(${open && active && !locked ? -revealWidth : 0}px,0,0)`;
+  }, [open, active, locked]);
   return (
     <div
       ref={root}
@@ -157,7 +153,7 @@ export function ShoppingSwipeRow({
         if (event.pointerType !== 'touch') suppressUntil.current = 0;
       }}
       className={`shopping-swipe ${open ? 'revealed' : ''}`}
-      data-no-swipe={checked ? '' : undefined}
+      data-no-swipe=""
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           reveal(false);
@@ -177,19 +173,17 @@ export function ShoppingSwipeRow({
         }
       }}
     >
-      {checked && (
-        <button
-          className="swipe-delete"
-          disabled={locked}
-          tabIndex={open ? 0 : -1}
-          aria-hidden={!open}
-          aria-label={t('Supprimer {0} des courses', { 0: name })}
-          onClick={remove}
-        >
-          <Trash2 size={20} aria-hidden="true" />
-          {t('Supprimer')}
-        </button>
-      )}
+      <button
+        className="swipe-delete"
+        disabled={locked}
+        tabIndex={open ? 0 : -1}
+        aria-hidden={!open}
+        aria-label={actionLabel}
+        onClick={remove}
+      >
+        <Icon size={20} aria-hidden="true" />
+        {actionText}
+      </button>
       <div ref={surface} className="shopping-swipe-surface">
         {children}
       </div>

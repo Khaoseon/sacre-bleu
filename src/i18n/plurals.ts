@@ -31,6 +31,17 @@ export const plurals = {
     },
     en: { one: '{0} item to fill the shelves.', other: '{0} items to fill the shelves.' },
   },
+  putAway: {
+    fr: { one: 'Ranger {0} produit', other: 'Ranger {0} produits' },
+    en: { one: 'Put away {0} product', other: 'Put away {0} products' },
+  },
+  stored: {
+    fr: { one: '{0} produit rangé · stock à jour', other: '{0} produits rangés · stock à jour' },
+    en: {
+      one: '{0} product put away · stock updated',
+      other: '{0} products put away · stock updated',
+    },
+  },
   scanAdded: {
     fr: { one: 'emballage ajouté · {0} en stock', other: 'emballages ajoutés · {0} en stock' },
     en: { one: 'package added · {0} in stock', other: 'packages added · {0} in stock' },

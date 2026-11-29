@@ -159,11 +159,14 @@ export function Quantity({
   refused = false,
   increaseLabel,
   decreaseLabel,
+  onValueClick,
 }: {
   name: string;
   /** Confirmed quantity only. */
   value: number;
   onChange: (delta: 1 | -1) => void;
+  /** Tapping the number opens « Fixer à N » (stock rows and the product sheet). */
+  onValueClick?: () => void;
   zeroAllowed?: boolean;
   max?: number;
   disabled?: boolean;
@@ -215,21 +218,36 @@ export function Quantity({
       >
         <Minus size={17} />
       </button>
-      <span
-        className="quantity-value"
-        aria-label={
-          disabled
-            ? t('Quantité indisponible')
-            : [packages(value), state].filter(Boolean).join(', ')
-        }
-      >
-        <span ref={numberRef}>{disabled ? '—' : number(value)}</span>
-        {!disabled && state && (
-          <small className="quantity-state" aria-hidden="true">
-            {delta ? signed : state}
-          </small>
-        )}
-      </span>
+      {(() => {
+        const label = disabled
+          ? t('Quantité indisponible')
+          : [packages(value), state].filter(Boolean).join(', ');
+        const content = (
+          <>
+            <span ref={numberRef}>{disabled ? '—' : number(value)}</span>
+            {!disabled && state && (
+              <small className="quantity-state" aria-hidden="true">
+                {delta ? signed : state}
+              </small>
+            )}
+          </>
+        );
+        return onValueClick ? (
+          <button
+            type="button"
+            className="quantity-value"
+            disabled={disabled || locked}
+            aria-label={`${label}. ${t('Fixer la quantité de {0}', { 0: name })}`}
+            onClick={onValueClick}
+          >
+            {content}
+          </button>
+        ) : (
+          <span className="quantity-value" aria-label={label}>
+            {content}
+          </span>
+        );
+      })()}
       <button
         className="quantity-button"
         aria-label={increaseLabel ?? t('Ajouter un {0}', { 0: name })}
