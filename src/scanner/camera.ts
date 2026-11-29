@@ -129,7 +129,12 @@ export class CameraSession {
     this.publish({ status, torch: false, lit: false, error: '' });
   }
 
-  async start() {
+  /**
+   * `automatic`: opened without a tap (opening the scanner, coming back to it). iOS may ask
+   * for the permission again at each launch of the installed app; a refusal then simply
+   * leaves the « Activer la caméra » button, without an alarming message (phase 4).
+   */
+  async start(options: { automatic?: boolean } = {}) {
     if (this.disposed || this.view.status === 'starting' || this.view.status === 'running') return;
     if (
       !this.autoChoiceMade &&
@@ -276,14 +281,17 @@ export class CameraSession {
         this.automaticDeviceId = '';
         automaticLens.id = '';
         this.stop();
-        await this.start();
+        await this.start(options);
         return;
       }
       this.stop();
       const name = (error as { name?: string })?.name ?? 'Error';
-      if (name === 'NotAllowedError' || name === 'SecurityError') grantedCamera(false);
-      diagnostics.record('camera-error', name);
-      this.publish({ status: 'error', error: cameraError(error) });
+      const refused = name === 'NotAllowedError' || name === 'SecurityError';
+      if (refused) grantedCamera(false);
+      diagnostics.record('camera-error', options.automatic ? `${name} (automatic)` : name);
+      // Not opened by a tap: the next tap asks again; the device no longer opens it alone.
+      if (refused && options.automatic) this.publish({ status: 'idle', error: '' });
+      else this.publish({ status: 'error', error: cameraError(error) });
     }
   }
 

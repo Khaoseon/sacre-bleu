@@ -9,9 +9,17 @@ import { memoryReserve } from './memory-backend';
 
 export async function mountFixtureApp(
   state: State,
-  options: { productProvider?: ProductProvider; fixedTheme?: boolean } = {},
+  options: {
+    productProvider?: ProductProvider;
+    fixedTheme?: boolean;
+    members?: Parameters<typeof memoryReserve>[1] extends infer O
+      ? O extends { members?: infer M }
+        ? M
+        : never
+      : never;
+  } = {},
 ) {
-  const fixture = memoryReserve(state);
+  const fixture = memoryReserve(state, { members: options.members });
   window.fixture = fixture;
   await fixture.store.refresh();
   function Harness() {

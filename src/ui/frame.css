@@ -1,4 +1,8 @@
 /* App frame: screens, bottom bar, status pill, toast zone, settings. */
+/* Focus and scrollIntoView keep controls clear of the fixed bottom bar (large text, keyboard). */
+html {
+  scroll-padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-2));
+}
 .app-shell {
   min-height: 100dvh;
   padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));

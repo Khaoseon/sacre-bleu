@@ -160,7 +160,15 @@ try {
       .getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ })
       .getByRole('button', { name: /^Stock/ })
       .click();
-    await target.getByRole('heading', { name: 'Stock', exact: true }).waitFor();
+    await target
+      .getByRole('heading', { name: 'Stock', exact: true })
+      .waitFor()
+      .catch(async (error) => {
+        // The screen at the failure, for the report (test-results is ignored by Git).
+        await target.screenshot({ path: 'test-results/phase5/failure.png' }).catch(() => {});
+        console.log((await target.locator('body').innerText()).slice(0, 600));
+        throw error;
+      });
   }
   async function login(user) {
     await page.getByLabel('Email', { exact: true }).fill(user.email);

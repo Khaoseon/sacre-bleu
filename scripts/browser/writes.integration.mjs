@@ -85,8 +85,8 @@ async function openStock(page) {
 const calm = (page) => page.waitForFunction(() => !document.querySelector('.pill'));
 function row(page, name) {
   return page
-    .locator('.product-row')
-    .filter({ has: page.getByRole('button', { name: `Détails de ${name}`, exact: true }) });
+    .locator('.stock-row')
+    .filter({ has: page.getByRole('button', { name: `Fiche de ${name}`, exact: true }) });
 }
 const confirmedValue = (page, name) =>
   row(page, name).locator('.quantity-value > span').first().innerText();
@@ -95,10 +95,10 @@ async function settledValue(page, name, expected, timeout = 15000) {
   await target.locator('.quantity[aria-busy]').waitFor({ state: 'detached', timeout });
   await page.waitForFunction(
     ([label, value]) => {
-      const button = [...document.querySelectorAll('.product-row .product-edit')].find(
-        (b) => b.getAttribute('aria-label') === `Détails de ${label}`,
+      const button = [...document.querySelectorAll('.stock-row .stock-open')].find(
+        (b) => b.getAttribute('aria-label') === `Fiche de ${label}`,
       );
-      const span = button?.closest('.product-row')?.querySelector('.quantity-value > span');
+      const span = button?.closest('.stock-row')?.querySelector('.quantity-value > span');
       return span?.textContent === String(value);
     },
     [name, expected],
@@ -268,7 +268,9 @@ try {
   for (let i = 0; i < 100 && !a.mutations[held]?.answeredAt; i++) await wait(50);
   assert.ok(a.mutations[held]?.answeredAt, 'the server answered');
   assert.equal(await quantity(riz), rizBefore + 1, 'committed on the server');
-  await wait(1500);
+  // Well inside the 2 s after which a waiting write shows the pill (StatusPill): the batch
+  // window (400 ms) plus the server time already count towards it.
+  await wait(800);
   const during = {
     confirmed: await confirmedValue(A, 'Riz essai'),
     chip: await row(A, 'Riz essai').locator('.quantity-state').innerText(),
@@ -390,7 +392,7 @@ try {
     const committed = b.mutations[at].answeredAt;
     await A.waitForFunction(
       (expected) =>
-        [...document.querySelectorAll('.product-row')]
+        [...document.querySelectorAll('.stock-row')]
           .find((r) => r.textContent.includes('Pâtes essai'))
           ?.querySelector('.quantity-value > span')?.textContent === String(expected),
       value + 1,

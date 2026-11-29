@@ -19,6 +19,7 @@ import type { SharedView } from '../backend/store';
 import {
   bindCameraLifecycle,
   cameraAllowed,
+  grantedCamera,
   CameraSession,
   type CameraView,
 } from '../scanner/camera';
@@ -77,7 +78,12 @@ export function ScannerScreen({
       onPointerDown={unlockAudio}
     >
       <div className="cam" data-testid="camera-box">
-        <CameraBox session={session} recognition={recognition} paused={!!sheet} />
+        <CameraBox
+          session={session}
+          recognition={recognition}
+          paused={!!sheet}
+          openManual={() => setSheet('manual')}
+        />
         <div className="cam-top">
           <button
             className="cam-chip"
@@ -162,10 +168,12 @@ function CameraBox({
   session,
   recognition,
   paused,
+  openManual,
 }: {
   session: ScanSession;
   recognition: ScanRecognition;
   paused: boolean;
+  openManual: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const camera = useRef<CameraSession | null>(null);
@@ -192,7 +200,7 @@ function CameraBox({
     let allowed = false;
     let active = true;
     const resume = () => {
-      if (allowed) void current.start();
+      if (allowed && grantedCamera()) void current.start({ automatic: true });
     };
     const cleanup = bindCameraLifecycle(current, document, window, resume);
     void cameraAllowed().then((granted) => {
@@ -200,7 +208,8 @@ function CameraBox({
       allowed = granted;
       setChecking(false);
       diagnostics.record('camera-permission', granted ? 'granted' : 'ask');
-      if (granted && document.visibilityState === 'visible') void current.start();
+      if (granted && document.visibilityState === 'visible')
+        void current.start({ automatic: true });
     });
     return () => {
       active = false;
@@ -260,6 +269,14 @@ function CameraBox({
           {state.error && (
             <p className="cam-error" role="alert">
               {message(state.error)}
+            </p>
+          )}
+          {!checking && state.status !== 'starting' && (
+            <p className="cam-fallback">
+              <button className="text-button" onClick={openManual}>
+                <Keyboard size={18} aria-hidden="true" /> {t('Saisir un code à la main')}
+              </button>
+              <small>{t('Stock et Courses marchent aussi sans caméra.')}</small>
             </p>
           )}
         </div>

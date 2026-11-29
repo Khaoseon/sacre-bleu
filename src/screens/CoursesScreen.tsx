@@ -132,13 +132,13 @@ export function CoursesScreen({
     <div className="page courses-page" data-store-mode={storeMode || undefined}>
       <header className="page-heading">
         <img src="/logo.png" width="36" height="36" alt="" />
-        <h1>
-          {t('Courses')}
-          <span className="sub">
+        <div className="heading-text">
+          <h1>{t('Courses')}</h1>
+          <p className="sub">
             {t('{0} à acheter', { 0: number(remaining) })}
             {checked > 0 && ` · ${t('{0} dans le caddie', { 0: number(checked) })}`}
-          </span>
-        </h1>
+          </p>
+        </div>
         {pill}
         <button
           className="icon-button"
@@ -517,19 +517,14 @@ function AddLine({
               </button>
             );
           })}
-          {!exact && (
-            <button
-              className="suggestion free"
-              disabled={locked || busy}
-              onClick={() => add(query)}
-            >
-              <Plus size={18} aria-hidden="true" />
-              <span>
-                <strong>{t('Ajouter « {0} »', { 0: query })}</strong>
-                <small>{t('article libre, sans stock')}</small>
-              </span>
-            </button>
-          )}
+          {/* Always offered: a free item never merges with a product by its name. */}
+          <button className="suggestion free" disabled={locked || busy} onClick={() => add(query)}>
+            <Plus size={18} aria-hidden="true" />
+            <span>
+              <strong>{t('Ajouter « {0} »', { 0: query })}</strong>
+              <small>{t('article libre, sans stock')}</small>
+            </span>
+          </button>
         </div>
       )}
     </div>

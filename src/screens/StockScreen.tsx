@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { AlertTriangle, Plus, ScanLine, Search, Settings, ShoppingBasket, X } from 'lucide-react';
-import { t, number, categoryLabel, productName } from '../i18n';
+import { t, number, plural, categoryLabel, productName } from '../i18n';
 import { inAlert, stockGroups, stockLevel, type Product, type State } from '../model';
 import type { SharedPantryStore, SharedView } from '../backend/store';
 import { ProductImage, Quantity, categoryIcon, packageLabel } from '../components';
@@ -118,13 +118,13 @@ export function StockScreen({
     <div className="page stock-page">
       <header className="page-heading">
         <img src="/logo.png" width="36" height="36" alt="" />
-        <h1>
-          {t('Stock')}
-          <span className="sub">
-            {t('{0} produits', { 0: number(complete.length) })}
+        <div className="heading-text">
+          <h1>{t('Stock')}</h1>
+          <p className="sub">
+            {plural('productCount', complete.length)}
             {low > 0 && ` · ${t('{0} sous le seuil', { 0: number(low) })}`}
-          </span>
-        </h1>
+          </p>
+        </div>
         {pill}
         <button className="icon-button" aria-label={t('Réglages')} onClick={openSettings}>
           <Settings size={21} aria-hidden="true" />

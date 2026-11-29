@@ -31,6 +31,10 @@ export const plurals = {
     },
     en: { one: '{0} item to fill the shelves.', other: '{0} items to fill the shelves.' },
   },
+  productCount: {
+    fr: { one: '{0} produit', other: '{0} produits' },
+    en: { one: '{0} product', other: '{0} products' },
+  },
   putAway: {
     fr: { one: 'Ranger {0} produit', other: 'Ranger {0} produits' },
     en: { one: 'Put away {0} product', other: 'Put away {0} products' },

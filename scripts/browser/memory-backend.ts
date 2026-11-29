@@ -985,9 +985,32 @@ export function clearFixtureJournal() {
  * A fresh in-memory server per page. Its journal starts empty unless keepJournal: entries
  * left by a previous page refer to a server that no longer exists.
  */
-export function memoryReserve(initial: State, { keepJournal = false } = {}) {
+export function memoryReserve(
+  initial: State,
+  {
+    keepJournal = false,
+    members = [],
+  }: {
+    keepJournal?: boolean;
+    /** Other members (and first names) of the synthetic reserve; the tester is the owner. */
+    members?: { user_id: string; display_name?: string | null }[];
+  } = {},
+) {
   if (!keepJournal) clearFixtureJournal();
-  const rules = memoryBackend(snapshotFromState(initial));
+  const start = snapshotFromState(initial);
+  for (const member of members) {
+    const known = start.members.find((m) => m.user_id === member.user_id);
+    if (known) known.display_name = member.display_name ?? null;
+    else
+      start.members.push({
+        reserve_id: RESERVE,
+        user_id: member.user_id,
+        role: 'member',
+        joined_at: start.reserve.created_at,
+        display_name: member.display_name ?? null,
+      });
+  }
+  const rules = memoryBackend(start);
   let online = true;
   let failure: Failure = 'none';
   let gate: (() => void) | null = null;

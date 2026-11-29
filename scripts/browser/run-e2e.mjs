@@ -13,6 +13,8 @@ const both = ['chromium', 'webkit'];
 // (camera-fixture.mjs) because Playwright's Windows WebKit has no MediaStream.
 // phase5 stays on Chrome: Playwright WebKit cannot intercept its dropped restore response.
 const suites = [
+  // Phase 4 acceptance: Courses, « Ranger les courses », Stock and the product sheet.
+  harness('courses', both),
   // Phase 3b acceptance: the continuous scanning session and the visual system.
   harness('scanner', both),
   harness('visual', both),

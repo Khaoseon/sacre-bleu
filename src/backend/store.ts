@@ -1121,6 +1121,24 @@ export class SharedPantryStore {
       { productId: product.id },
     );
   }
+  /** Removes the household photo (the image falls back to OFF, then to the category icon). */
+  removePhoto(product: Pick<Product, 'id' | 'privatePhotoPath' | 'privatePhotoVersion'>) {
+    return this.mutate(
+      [
+        {
+          action: 'photo',
+          payload: {
+            product_id: product.id,
+            expected_path: product.privatePhotoPath ?? null,
+            expected_version: product.privatePhotoVersion ?? 0,
+            hash: null,
+          },
+        },
+      ],
+      'Photo retirée.',
+      { productId: product.id },
+    );
+  }
   /** « C'est un produit que j'ai déjà » : the incomplete product joins an existing one. */
   mergeProduct(productId: string, intoId: string): Promise<boolean> {
     return this.mutate(

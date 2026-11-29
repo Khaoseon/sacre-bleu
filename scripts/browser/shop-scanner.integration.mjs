@@ -46,84 +46,121 @@ try {
       });
     return route.continue();
   });
-  await page.goto(origin + '/scripts/browser/core-mobile-harness.html');
+  await page.goto(origin + '/scripts/browser/core-mobile-harness.html?page=courses');
   const nav = page.getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ });
-  const shopping = page.locator('.app-main > div').nth(1);
+  const shopping = page.locator('.screen-courses');
   const state = () => page.evaluate(() => window.fixture.state());
   const fits = async () =>
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const row = (name) =>
+  const line = (name, nth = 0) =>
     shopping
-      .locator('.shopping-row')
-      .filter({ has: page.locator('.shopping-item-name strong', { hasText: name }) });
-  await nav.getByRole('button', { name: /^Courses/ }).click();
-  const entry = shopping.getByRole('textbox', { name: 'Rechercher ou ajouter un article' });
+      .locator('.line')
+      .filter({ has: page.locator('.line-text strong', { hasText: name }) })
+      .nth(nth);
+  const settled = () =>
+    page.waitForFunction(() => !document.querySelector('.screen-courses [aria-busy="true"]'));
+  const entry = shopping.getByRole('textbox', { name: 'Ajouter un article' });
+  // One field: catalogue suggestions first (linked line), accumulation on the same line.
   await entry.fill('barilla');
-  await shopping.getByRole('button', { name: /Penne rigate.*Associer ce produit/ }).click();
+  await shopping.locator('.suggestion').filter({ hasText: 'Penne rigate' }).click();
+  await page.waitForFunction(() =>
+    window.fixture.state().shopping.some((i) => i.productId === 'pates'),
+  );
+  assert.equal(await entry.inputValue(), '', 'The field empties after a confirmed addition');
   await entry.fill('8076802085738');
-  await shopping.getByRole('button', { name: /Penne rigate.*Ajouter un exemplaire/ }).click();
+  await shopping.locator('.suggestion').filter({ hasText: 'déjà dans la liste · +1' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.find((i) => i.productId === 'pates')?.quantity === 2,
+  );
   assert.equal((await state()).shopping.filter((i) => i.productId === 'pates').length, 1);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'pates').quantity, 2);
+  // The same words as a free item stay a separate, free line.
   await entry.fill('Penne rigate');
-  await shopping.getByRole('button', { name: 'Ajouter comme article libre', exact: true }).click();
-  assert.equal((await state()).shopping.filter((i) => i.name === 'Penne rigate').length, 2);
-  const linked = shopping
-    .locator('.shopping-row')
-    .filter({ has: page.getByText('Barilla · 500 g', { exact: true }) });
-  await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
+  await shopping.locator('.suggestion.free').click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.filter((i) => i.name === 'Penne rigate').length === 2,
+  );
+  // Checking never changes quantities; the editor changes them.
+  await line('Penne rigate').getByRole('checkbox', { name: 'Cocher Penne rigate' }).click();
+  await settled();
   assert.equal((await state()).shopping.find((i) => i.productId === 'pates').quantity, 2);
-  await linked.getByRole('checkbox', { name: 'Décocher Penne rigate', exact: true }).click();
-  await linked.locator('summary').click();
-  await linked.getByRole('button', { name: 'Ajouter un Penne rigate', exact: true }).click();
-  assert.equal((await state()).shopping.find((i) => i.productId === 'pates').quantity, 3);
-  await linked.getByRole('button', { name: 'Retirer un Penne rigate', exact: true }).click();
-  // A refused write must not check a row or erase the input draft.
+  await line('Penne rigate').getByRole('checkbox', { name: 'Décocher Penne rigate' }).click();
+  await settled();
+  const linked = shopping.locator('.line').filter({ hasText: 'Barilla · 500 g' });
+  await linked.getByRole('button', { name: /^Quantité de Penne rigate/ }).click();
+  await shopping.getByRole('button', { name: 'Un Penne rigate de plus à acheter' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.find((i) => i.productId === 'pates')?.quantity === 3,
+  );
+  await settled();
+  await shopping.getByRole('button', { name: 'Un Penne rigate de moins à acheter' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.find((i) => i.productId === 'pates')?.quantity === 2,
+  );
+  await linked.getByRole('button', { name: /^Quantité de Penne rigate/ }).click();
+  // A refused write never checks a row nor erases the draft.
   await page.evaluate(() => window.fixture.fail('rejected'));
-  await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
+  await linked.getByRole('checkbox').click();
+  await page.locator('.toast.error').waitFor();
   assert.equal((await state()).shopping.find((i) => i.productId === 'pates').checked, false);
+  assert.equal(await linked.getByRole('checkbox').getAttribute('aria-checked'), 'false');
   await entry.fill('Échec conservé');
-  await shopping.getByRole('button', { name: 'Ajouter comme article libre', exact: true }).click();
+  await shopping.locator('.suggestion.free').click();
+  await page.locator('.toast.error').waitFor();
   assert.equal(await entry.inputValue(), 'Échec conservé');
   await page.evaluate(() => window.fixture.fail('none'));
   await entry.fill('');
-  await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
-  await shopping.getByRole('button', { name: /Effacer les articles cochés/ }).click();
-  assert.equal((await state()).shopping.filter((i) => i.productId === 'pates').length, 0);
-  await row('Éponges').locator('summary').click();
-  await row('Éponges').getByRole('button', { name: 'Supprimer Éponges des courses' }).click();
-  // A product in alert has its own line; dismissing it makes it a suggestion again.
+  // « Retirer les articles cochés » lives in the screen menu; the stock never moves.
+  const stockBefore = (await state()).products.map((p) => p.quantity);
+  await linked.getByRole('checkbox').click();
+  await settled();
+  await shopping.getByRole('button', { name: 'Options de la liste' }).click();
+  await page
+    .locator('dialog[open]')
+    .getByRole('button', { name: /Retirer les articles cochés sans les ranger \(1\)/ })
+    .click();
+  await page.waitForFunction(
+    () => !window.fixture.state().shopping.some((i) => i.productId === 'pates'),
+  );
+  assert.deepEqual(
+    (await state()).products.map((p) => p.quantity),
+    stockBefore,
+  );
+  // A free line is deleted; an automatic line is ignored until restocked, then re-added.
+  await line('Éponges')
+    .getByRole('button', { name: /^Quantité de Éponges/ })
+    .click();
+  await shopping.locator('.line-editor').getByRole('button', { name: 'Supprimer' }).click();
+  await page.waitForFunction(
+    () => !window.fixture.state().shopping.some((i) => i.name === 'Éponges'),
+  );
   assert.equal(
     (await state()).shopping.filter((i) => i.productId === 'riz' && i.automatic).length,
     1,
   );
-  await row('Riz basmati').locator('summary').click();
-  await row('Riz basmati')
-    .getByRole('button', { name: 'Supprimer Riz basmati des courses' })
+  await line('Riz basmati')
+    .getByRole('button', { name: /^Quantité de Riz basmati/ })
+    .click();
+  await shopping
+    .locator('.line-editor')
+    .getByRole('button', { name: 'Ignorer jusqu’au réassort' })
     .click();
   await page.waitForFunction(
     () => !window.fixture.state().shopping.some((i) => i.productId === 'riz'),
   );
-  await shopping.getByRole('button', { name: 'À réapprovisionner', exact: true }).click();
-  const dialog = page.locator('dialog[open]');
-  assert(
-    await dialog
-      .getByText('Aucune quantité suggérée sans minimum défini.', { exact: true })
-      .isVisible(),
+  await entry.fill('riz');
+  await shopping.locator('.suggestion').filter({ hasText: 'sous le seuil' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.filter((i) => i.productId === 'riz').length === 1,
   );
-  const rice = dialog.locator('.replenishment-row').filter({ hasText: 'Riz basmati' });
-  await rice.getByRole('button', { name: 'Ajouter 1', exact: true }).click();
-  assert(await rice.getByRole('button', { name: 'Déjà dans les courses' }).isDisabled());
-  assert.equal((await state()).shopping.filter((i) => i.productId === 'riz').length, 1);
-  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
-  await dialog.waitFor({ state: 'detached' });
   await fits();
   // The shopping draft survives a language switch made in Settings (EN labels after).
+  await entry.fill('draft');
   await nav.getByRole('button', { name: /^Stock/ }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('combobox', { name: 'Langue' }).selectOption('en');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await nav.getByRole('button', { name: /^Shopping/ }).click();
-  await shopping.getByRole('textbox', { name: 'Search or add an item' }).fill('draft');
+  assert.equal(await shopping.getByRole('textbox', { name: 'Add an item' }).inputValue(), 'draft');
   await fits();
   // Permission failures retain manual entry and never create a stock movement.
   const denied = await browser.newPage({ viewport: { width: 320, height: 568 } });
@@ -136,7 +173,8 @@ try {
     };
   });
   await denied.goto(origin + '/scripts/browser/core-mobile-harness.html');
-  // With Chrome's fake permission UI the scanner may try the camera by itself.
+  // With Chrome's fake permission UI the scanner may try the camera by itself: an automatic
+  // refusal leaves the button without an error; a tap then explains how to allow it.
   const start = denied.getByRole('button', { name: /^(Activer|Reprendre) la caméra$/ });
   await start.waitFor();
   if (!(await denied.locator('.cam-error').count())) await start.click();
@@ -150,7 +188,7 @@ try {
   await denied.close();
   assert.deepEqual(errors, []);
   console.log(
-    'PASS shopping: explicit links and free text, accumulation, check/quantities/delete/clear, failed persistence, replenishment, 320px controls, draft kept across a language switch; camera refusal keeps manual entry without any write. The scanning session itself is the scanner suite.',
+    'PASS shopping: one field with catalogue links and free text, accumulation, check/quantities/delete/ignore and re-add, menu clear without stock change, refused writes keep the row and the draft, 320 px, draft kept across a language switch; camera refusal keeps manual entry without any write.',
   );
 } finally {
   await browser?.close();

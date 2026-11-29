@@ -106,28 +106,34 @@ try {
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await fits();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  // A search without result offers to create the product; the form keeps its draft.
+  // A search without result offers to create the product; the sheet keeps its draft
+  // across a language switch, and closing it writes nothing (phase 4: no Save before Create).
   await page.getByRole('textbox', { name: 'Search for a product' }).fill('Zzz');
   await page.getByRole('button', { name: 'Add “Zzz” to the stock' }).click();
-  await page.getByLabel('Product name', { exact: true }).fill(' ');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByText('Give the product a name.', { exact: true }).last().waitFor();
-  await page.getByText('Product information', { exact: true }).click();
-  await page.locator('[name="brand"]').fill('Ma marque');
-  await page.locator('[name="category"]').selectOption('category-legumineuses');
-  await page.locator('[name="unit"]').selectOption('pièce');
+  const sheet = page.locator('dialog[open]');
+  await sheet.getByRole('heading', { name: 'New product' }).waitFor();
+  await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill(' ');
+  assert(await sheet.getByRole('button', { name: 'Create the product' }).isDisabled());
+  await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Zzz maison');
+  await sheet.getByRole('button', { name: 'Pulses', exact: true }).click();
   await page.evaluate(async () => {
     const i18n = await import('/src/i18n/index.ts');
     i18n.chooseLanguage('fr');
   });
-  await page.getByText('Donnez un nom au produit.', { exact: true }).last().waitFor();
-  assert.equal(await page.locator('[name="brand"]').inputValue(), 'Ma marque');
-  assert.equal(await page.locator('[name="category"]').inputValue(), 'category-legumineuses');
-  assert.equal(await page.locator('[name="unit"]').inputValue(), 'pièce');
+  await sheet.getByRole('heading', { name: 'Nouveau produit' }).waitFor();
+  assert.equal(
+    await sheet.getByRole('textbox', { name: 'Nom', exact: true }).inputValue(),
+    'Zzz maison',
+  );
+  assert.equal(
+    await sheet
+      .getByRole('button', { name: 'Légumineuses', exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
   await fits();
   await page.getByRole('button', { name: 'Fermer', exact: true }).click();
-  // Switching language must retain the dirty draft until an explicit discard.
-  await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
+  await sheet.waitFor({ state: 'detached' });
   await page.getByRole('textbox', { name: 'Rechercher un produit' }).fill('');
   assert.equal(
     await page.evaluate(() => JSON.stringify(window.fixture.state())),
@@ -135,13 +141,16 @@ try {
     'Language changes never mutate inventory',
   );
   await nav.getByRole('button', { name: /^Courses/ }).click();
-  await page.getByLabel('Rechercher ou ajouter un article').fill('Ma saisie en cours');
+  await page.getByLabel('Ajouter un article', { exact: true }).fill('Ma saisie en cours');
   await nav.getByRole('button', { name: /^Stock/ }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await lang().selectOption('en');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await nav.getByRole('button', { name: /^Shopping/ }).click();
-  assert.equal(await page.getByLabel('Search or add an item').inputValue(), 'Ma saisie en cours');
+  assert.equal(
+    await page.getByLabel('Add an item', { exact: true }).inputValue(),
+    'Ma saisie en cours',
+  );
   await fits();
   await nav.getByRole('button', { name: 'Scanner' }).click();
   await page.getByRole('button', { name: 'Enable camera' }).waitFor();

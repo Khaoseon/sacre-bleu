@@ -4,6 +4,7 @@ import {
   automaticLens,
   bindCameraLifecycle,
   CameraSession,
+  grantedCamera,
   preferredCamera,
   type CameraRuntime,
   type CameraView,
@@ -582,5 +583,37 @@ describe('cycle caméra (MediaStream simulé)', () => {
     expect(f.onCode).toHaveBeenCalledOnce();
     expect(f.views.at(-1)).toMatchObject({ status: 'running', torch: false });
     f.camera.dispose();
+  });
+});
+describe('iOS: a camera refused when opened without a tap (phase 4)', () => {
+  beforeEach(() => {
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+      removeItem: (key: string) => data.delete(key),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  it('an automatic opening refused leaves the button, without an error, and forgets the grant', async () => {
+    const f = fixture();
+    grantedCamera(true);
+    f.getMedia.mockRejectedValueOnce({ name: 'NotAllowedError' });
+    await f.camera.start({ automatic: true });
+    expect(f.views.at(-1)).toMatchObject({ status: 'idle', error: '' });
+    expect(grantedCamera()).toBe(false);
+  });
+  it('a refusal after a tap still says how to allow the camera', async () => {
+    const f = fixture();
+    f.getMedia.mockRejectedValueOnce({ name: 'NotAllowedError' });
+    await f.camera.start();
+    expect(f.views.at(-1)).toMatchObject({ status: 'error' });
+    expect(f.views.at(-1)?.error).toContain('Caméra refusée');
+  });
+  it('an absent camera is reported even when opened automatically', async () => {
+    const f = fixture();
+    f.getMedia.mockRejectedValueOnce({ name: 'NotFoundError' });
+    await f.camera.start({ automatic: true });
+    expect(f.views.at(-1)?.error).toContain('Aucune caméra');
   });
 });

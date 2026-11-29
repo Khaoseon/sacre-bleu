@@ -184,7 +184,42 @@ try {
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
       await nav.getByRole('button', { name: /^Courses/ }).click();
       await check('courses');
+      // Phase 4: a checked line, the line editor, store mode, « Ranger les courses ».
+      await page.getByRole('checkbox', { name: 'Cocher Riz basmati' }).click();
+      await page.getByRole('checkbox', { name: 'Décocher Riz basmati' }).waitFor();
+      await page.getByRole('button', { name: /^Quantité de Pois chiches/ }).click();
+      await check('courses cochée et éditeur');
+      await page.screenshot({ path: `${out}/courses-${name}-${engine}.png` });
+      await page.getByRole('button', { name: /Mode magasin/ }).click();
+      await check('mode magasin');
+      await page.getByRole('button', { name: /Mode magasin/ }).click();
+      await page.getByRole('button', { name: /Ranger les courses/ }).click();
+      await page.getByRole('heading', { name: 'Ranger les courses' }).waitFor();
+      await check('ranger');
+      await page.screenshot({ path: `${out}/ranger-${name}-${engine}.png` });
+      await page.getByRole('button', { name: 'Pas trouvé' }).click();
+      await check('ranger pas trouvé');
+      await page.getByRole('button', { name: 'Courses', exact: true }).first().click();
       await nav.getByRole('button', { name: /^Stock/ }).click();
+      await page.getByRole('button', { name: 'Fiche de Riz basmati' }).click();
+      await page.locator('dialog[open]').waitFor();
+      await check('fiche produit');
+      await page.screenshot({ path: `${out}/fiche-${name}-${engine}.png`, fullPage: true });
+      await page.keyboard.press('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: /Fixer la quantité de Riz basmati/ }).click();
+      await check('fixer à N');
+      await page.keyboard.press('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: /^Sous le seuil/ }).click();
+      await check('stock sous le seuil');
+      await page.getByRole('button', { name: /^Sous le seuil/ }).click();
+      await page
+        .getByRole('searchbox')
+        .or(page.getByRole('textbox', { name: 'Rechercher un produit' }))
+        .fill('Citrons');
+      await check('recherche qui crée');
+      await page.getByRole('textbox', { name: 'Rechercher un produit' }).fill('');
       await page.getByRole('button', { name: 'Réglages' }).click();
       await check('réglages');
       await page.getByRole('button', { name: /Diagnostic/ }).click();

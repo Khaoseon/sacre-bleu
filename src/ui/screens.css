@@ -21,6 +21,10 @@
   font-size: var(--text-hero);
   line-height: 1;
 }
+.page-heading .heading-text {
+  flex: 1;
+  min-width: 0;
+}
 .page-heading .sub {
   display: block;
   margin-top: 4px;
@@ -252,6 +256,7 @@
   height: 40px;
 }
 button.quantity-value {
+  min-width: var(--target);
   min-height: var(--target);
   padding: 0 2px;
   border: 0;

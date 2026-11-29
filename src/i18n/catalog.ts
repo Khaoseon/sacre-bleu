@@ -1,5 +1,11 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'Photo retirée.': { fr: 'Photo retirée.', en: 'Photo removed.' },
+  'Saisir un code à la main': { fr: 'Saisir un code à la main', en: 'Type a code by hand' },
+  'Stock et Courses marchent aussi sans caméra.': {
+    fr: 'Stock et Courses marchent aussi sans caméra.',
+    en: 'Stock and Shopping also work without the camera.',
+  },
   'Liste mise à jour · stock inchangé': {
     fr: 'Liste mise à jour · stock inchangé',
     en: 'List updated · stock unchanged',

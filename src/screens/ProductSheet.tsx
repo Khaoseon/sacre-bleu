@@ -324,6 +324,16 @@ export function ProductSheet({
           <Camera size={18} aria-hidden="true" />{' '}
           {product.privatePhotoPath ? t('Changer la photo') : t('Prendre une photo')}
         </button>
+        {product.privatePhotoPath && (
+          <button
+            className="btn"
+            data-variant="quiet"
+            disabled={locked}
+            onClick={() => void store.removePhoto(product)}
+          >
+            {t('Retirer la photo')}
+          </button>
+        )}
       </div>
       {product.external && (
         <details className="image-attribution">

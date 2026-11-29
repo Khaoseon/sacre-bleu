@@ -212,10 +212,22 @@ try {
   const merged = await state();
   assert(!merged.products.some((p) => p.incompleteSince));
   const target = merged.products.find((p) => p.id === 'tomates');
-  assert.equal(target.barcode, '3270190008217');
+  // Phase 4: the chosen product keeps its own code and gains the new one.
+  assert.equal(target.barcode, '8005110170102');
+  assert.deepEqual(target.barcodes, ['3270190008217']);
   assert.equal(target.quantity, tomatoes);
   assert.equal(await page.locator('.incomplete-box').count(), 0);
-  log('merge: the new code moved to « Tomates pelées », the box is empty');
+  log('merge: « Tomates pelées » keeps its code and gains the new one, the box is empty');
+  // Both packagings are now recognised as the same product: one group, ×2.
+  await nav.getByRole('button', { name: 'Scanner' }).click();
+  await page.locator('.cam-hint').waitFor();
+  await page.getByRole('button', { name: 'Ajout', exact: true }).click();
+  const both = await stock('tomates');
+  await present(TOMATES);
+  await present('3270190008217');
+  await until('tomates', both + 2);
+  await toast.getByRole('button', { name: /Quantité de ce scan : 2/ }).waitFor();
+  log('old and new codes of « Tomates pelées » counted on the same product (×2)');
 
   // activeElement was never a text field during the session (the name was typed afterwards).
   const focus = await page.evaluate(() => window.textFocus);

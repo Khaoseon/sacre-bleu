@@ -40,10 +40,10 @@ try {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const nav = page.locator('.tabbar');
-    const shopping = page.locator('.app-main > div.page');
+    const shopping = page.locator('.screen-courses');
     const dialog = page.locator('dialog[open]');
     const row = (name) =>
-      shopping.locator('.shopping-row').filter({ has: page.getByText(name, { exact: true }) });
+      shopping.locator('.line').filter({ has: page.getByText(name, { exact: true }) });
     const data = () => page.evaluate(() => window.fixture.state());
     const selected = () => nav.locator('[aria-current=page] > span:not(.badge)').innerText();
     const shot = (name) => page.screenshot({ path: `${output}/${name}.png` });
@@ -70,15 +70,14 @@ try {
     await page.goto(`${origin}/scripts/browser/polish-harness.html`);
     await nav.locator('button').nth(2).click();
     const tuna = row('Thon au naturel');
+    const settled = () =>
+      page.waitForFunction(() => !document.querySelector('.screen-courses [aria-busy="true"]'));
     await tuna.getByRole('checkbox').click();
+    await settled();
     assert.equal((await data()).shopping.find((i) => i.id === 's-thon').checked, true);
     assert.equal(await tuna.getByRole('checkbox').getAttribute('aria-checked'), 'true');
-    assert.equal(
-      await tuna.locator('.check-item').evaluate((el) => getComputedStyle(el, '::before').content),
-      'none',
-    );
     const box = await tuna.boundingBox();
-    const y = box.y + 35;
+    const y = box.y + 32;
     await swipe(250, 234, y); // Short gesture cannot reveal or mutate.
     assert.equal(await shopping.locator('.revealed').count(), 0);
     await swipe(250, 170, y, y + 100); // Vertical scroll remains native.
@@ -93,42 +92,43 @@ try {
     await page.reload();
     await nav.locator('button').nth(2).click();
     await tuna.getByRole('checkbox').click();
+    await settled();
     const currentBox = await tuna.boundingBox();
-    await swipe(250, 130, currentBox.y + 35);
+    await swipe(250, 130, currentBox.y + 32);
     assert.equal(await selected(), 'Courses');
     await shopping.locator('.revealed').waitFor();
     assert.equal(await shopping.locator('.revealed').count(), 1);
     assert.equal((await data()).shopping.length, 2, 'Swipe alone never deletes');
     await shot('shopping-revealed-375');
     await shopping.locator('.revealed .swipe-delete').click();
-    await page.locator('.shopping-undo').waitFor();
+    const undo = page.locator('.toast').getByRole('button', { name: 'Annuler', exact: true });
+    await undo.waitFor();
     assert.equal((await data()).shopping.length, 1);
     await shot('shopping-undo-375');
-    await page
-      .locator('.shopping-undo')
-      .getByRole('button', { name: 'Annuler', exact: true })
-      .click();
+    await undo.click();
+    await page.waitForFunction(() =>
+      window.fixture.state().shopping.some((i) => i.productId === 'thon'),
+    );
     assert.equal((await data()).shopping.find((i) => i.productId === 'thon').checked, false);
     assert.equal((await data()).shopping.find((i) => i.productId === 'thon').quantity, 2);
-    // Keyboard-only alternative: options, delete, focus moves to Undo, then restores.
-    await tuna.locator('summary').focus();
+    // Keyboard-only alternative: the line editor deletes; focus moves to Undo, which restores.
+    await tuna.getByRole('button', { name: /^Quantité de Thon au naturel/ }).focus();
     await page.keyboard.press('Enter');
-    const deleteButton = tuna.getByRole('button', {
-      name: 'Supprimer Thon au naturel des courses',
-    });
+    const deleteButton = shopping
+      .locator('.line-editor')
+      .getByRole('button', { name: 'Supprimer' });
     await deleteButton.focus();
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Annuler', exact: true }).waitFor();
-    assert.equal(
-      await page
-        .getByRole('button', { name: 'Annuler', exact: true })
-        .evaluate((el) => el === document.activeElement),
-      true,
-    );
+    await undo.waitFor();
+    assert.equal(await undo.evaluate((el) => el === document.activeElement), true);
     await page.keyboard.press('Enter');
+    await tuna.waitFor();
+    await settled();
     await tuna.getByRole('checkbox').click();
+    await settled();
     assert.equal((await data()).shopping.find((i) => i.productId === 'thon').checked, true);
     await tuna.getByRole('checkbox').click();
+    await settled();
     assert.equal((await data()).shopping.find((i) => i.productId === 'thon').checked, false);
     // Scans never change manual shopping (phase 1 of the redesign).
     await nav.locator('button').nth(1).click();
@@ -139,16 +139,20 @@ try {
     assert.equal((await data()).shopping.find((i) => i.productId === 'thon').quantity, 2);
     assert.equal((await data()).products.find((p) => p.id === 'thon').quantity, 1);
     await nav.locator('button').nth(2).click();
+    // Undo expiry: paused while focused, then expires.
     await page.clock.install();
-    await row('Éponges').locator('summary').click();
-    await row('Éponges').getByRole('button', { name: 'Supprimer Éponges des courses' }).click();
-    await page.locator('.shopping-undo').waitFor();
+    await row('Éponges')
+      .getByRole('button', { name: /^Quantité de Éponges/ })
+      .click();
+    await shopping.locator('.line-editor').getByRole('button', { name: 'Supprimer' }).click();
+    await undo.waitFor();
+    await undo.focus();
     await page.clock.fastForward(9000);
-    assert.equal(await page.locator('.shopping-undo').count(), 1, 'Keyboard focus pauses expiry');
-    await page.locator('.shopping-entry input').focus();
+    assert.equal(await undo.count(), 1, 'Keyboard focus pauses expiry');
+    await shopping.getByRole('textbox', { name: 'Ajouter un article' }).focus();
     await page.mouse.move(0, 0);
     await page.clock.fastForward(9000);
-    assert.equal(await page.locator('.shopping-undo').count(), 0, 'Unfocused Undo expires');
+    assert.equal(await undo.count(), 0, 'Unfocused Undo expires');
     await page.reload();
     // Real store with isolated synthetic transport: no successful UI before writes.
     await page.evaluate(() => localStorage.removeItem('app-reserve.language.v1'));
@@ -156,12 +160,8 @@ try {
     // Nothing about sync while all is well.
     assert.equal(await page.locator('.pill').count(), 0);
     await nav.locator('button').nth(0).click();
-    await page.getByRole('button', { name: 'Détails de Penne rigate' }).click();
-    assert.equal(
-      await dialog.locator('.sync-message').count(),
-      0,
-      'No success recovery banner in details',
-    );
+    await page.getByRole('button', { name: 'Fiche de Penne rigate' }).click();
+    assert.equal(await dialog.locator('.sheet-status .form-error').count(), 0);
     await shot('shared-detail-375');
     await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
     await page.evaluate(() => window.polish.online(false));
@@ -172,40 +172,41 @@ try {
     await page.evaluate(() => window.polish.hold());
     await tuna.getByRole('checkbox').click();
     assert.equal(await tuna.getByRole('checkbox').getAttribute('aria-checked'), 'false');
+    assert.equal(await tuna.getAttribute('aria-busy'), 'true');
     await page.evaluate(() => window.polish.finish());
-    await page.waitForFunction(() => document.querySelector('.shopping-row.checked'));
-    await tuna.locator('summary').click();
+    await page.waitForFunction(() => document.querySelector('.line[data-checked]'));
+    await tuna.getByRole('button', { name: /^Quantité de Thon au naturel/ }).click();
     await page.evaluate(() => window.polish.hold());
-    await tuna.getByRole('button', { name: 'Supprimer Thon au naturel des courses' }).click();
+    await shopping.locator('.line-editor').getByRole('button', { name: 'Supprimer' }).click();
     assert.equal(await tuna.count(), 1);
-    assert.equal(await page.locator('.shopping-undo').count(), 0);
+    assert.equal(await undo.count(), 0);
     await page.evaluate(() => window.polish.finish());
-    await page.locator('.shopping-undo').waitFor();
-    assert(
-      await page
-        .getByText('Annuler remet l’article dans la liste à acheter.', { exact: true })
-        .isVisible(),
-    );
+    await undo.waitFor();
     assert.equal(await tuna.count(), 0);
     // An addition after deletion must accumulate, never be overwritten by Undo.
     await page.evaluate(() => window.polish.store.addShopping('Thon au naturel', 3, 'thon'));
-    await page.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await undo.click();
     await page.waitForFunction(() =>
       window.polish.snapshot().shopping.some((i) => i.name === 'Thon au naturel' && !i.checked),
+    );
+    await page.waitForFunction(
+      () =>
+        window.polish.snapshot().shopping.find((i) => i.name === 'Thon au naturel')?.quantity === 5,
     );
     const restored = await page.evaluate(() =>
       window.polish.snapshot().shopping.find((i) => i.name === 'Thon au naturel'),
     );
-    assert.equal(restored.quantity, 5);
     assert.equal(restored.product_id, 'thon');
     // Definite rejection retains the row; uncertain deletion exposes the exact retry.
+    await settled();
     await page.evaluate(() => window.polish.fail('rejected'));
-    await tuna.locator('summary').click();
-    await tuna.getByRole('button', { name: 'Supprimer Thon au naturel des courses' }).click();
+    await tuna.getByRole('button', { name: /^Quantité de Thon au naturel/ }).click();
+    await shopping.locator('.line-editor').getByRole('button', { name: 'Supprimer' }).click();
     await page.locator('.toast.error').waitFor();
     assert.equal(await tuna.count(), 1);
     await page.evaluate(() => window.polish.fail('uncertain'));
-    await tuna.getByRole('button', { name: 'Supprimer Thon au naturel des courses' }).click();
+    await tuna.getByRole('button', { name: /^Quantité de Thon au naturel/ }).click();
+    await shopping.locator('.line-editor').getByRole('button', { name: 'Supprimer' }).click();
     await page.locator('.pill[data-kind=uncertain]:visible').click();
     await dialog.getByRole('button', { name: 'Reprendre la demande', exact: true }).waitFor();
     assert.equal(await tuna.count(), 1);
@@ -239,7 +240,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-      'PASS polish: shopping row touch arbitration/cancel/multitouch/scroll, confirmed delete and linked unchecked re-add, concurrent accumulation, scans never touch manual lines, Undo expiry/focus, confirmed writes, pill for offline and uncertain recovery, camera window at 320/430/landscape/desktop.',
+      'PASS polish: swipe reveal arbitration/cancel/multitouch/scroll, confirmed delete and linked unchecked re-add, keyboard editor with focus on Undo, concurrent accumulation, scans never touch manual lines, Undo expiry/focus, confirmed writes, pill for offline and uncertain recovery, camera window at 320/430/landscape/desktop.',
     );
   }
 } finally {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Archive, Check, CircleHelp, ScanLine, ShoppingBasket, X } from 'lucide-react';
 import { t, message, number, plural, useLanguage } from './i18n';
+import { catalog } from './i18n/catalog';
 import type { DisplayMessage } from './i18n';
 import { ScanRecognition } from './model';
 import type { ThemeController } from './AppearanceSettings';
@@ -28,7 +29,15 @@ function initialPage(): Page {
   const page = params.get('page') as Page | null;
   return page && pages.includes(page) ? page : 'scanner';
 }
-type Feedback = { text: DisplayMessage; error?: boolean; undo?: () => void };
+/** A service message (translated at display), or a text the screen already translated. */
+type Feedback = {
+  text: DisplayMessage;
+  plain?: boolean;
+  error?: boolean;
+  undo?: () => void;
+  /** Mirrors view.error / view.notice: cleared when the store clears them. */
+  store?: boolean;
+};
 
 /** The app frame: Scanner (opening screen), Stock, Courses, Settings; one toast zone. */
 export default function App({
@@ -82,16 +91,33 @@ export default function App({
   }, [page, store]);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   useEffect(() => {
-    if (view.error && !view.uncertain) setFeedback({ text: view.error, error: true });
-    else if (view.notice) setFeedback({ text: view.notice });
+    if (view.error && !view.uncertain) setFeedback({ text: view.error, error: true, store: true });
+    // A plain notice never takes the place of an « Annuler » still on screen.
+    else if (view.notice)
+      setFeedback((current) => (current?.undo ? current : { text: view.notice, store: true }));
+    // The store's message is resolved (back online, request settled): it goes away; a
+    // screen's own message (refusal of a quiet write, « Annuler ») keeps its countdown.
+    else setFeedback((current) => (current?.store ? null : current));
   }, [view.error, view.notice, view.completed, view.uncertain]);
+  // An undo toast stays while it is hovered or focused (keyboard users reach it by Tab).
+  // Held per message: a new message starts its own countdown.
+  const [heldFor, setHeldFor] = useState<Feedback | null>(null);
+  const held = !!feedback && heldFor === feedback;
+  const setHeld = (value: boolean) => setHeldFor(value ? feedback : null);
   useEffect(() => {
-    if (!feedback || feedback.error) return;
+    if (!feedback || feedback.error || held) return;
     const timer = setTimeout(() => setFeedback(null), feedback.undo ? 8000 : 5000);
     return () => clearTimeout(timer);
-  }, [feedback]);
+  }, [feedback, held]);
   const notify: Notify = useCallback(
-    (text, options = {}) => setFeedback({ text, error: options.error, undo: options.undo }),
+    (text, options = {}) =>
+      setFeedback({
+        text,
+        // Store refusals are catalog keys; screen texts (names, counts) are already translated.
+        plain: !Object.hasOwn(catalog, text),
+        error: options.error,
+        undo: options.undo,
+      }),
     [],
   );
   useUpdateBlocker(() => {
@@ -169,6 +195,7 @@ export default function App({
               setPage('courses');
               setFeedback({
                 text: stored ? plural('stored', stored) : t('Liste mise à jour · stock inchangé'),
+                plain: true,
               });
             }}
           />
@@ -231,16 +258,31 @@ export default function App({
           <div
             className={`toast ${feedback.error ? 'error' : ''}`}
             role={feedback.error ? 'alert' : 'status'}
+            onPointerEnter={() => setHeld(true)}
+            onPointerLeave={() => setHeld(false)}
+            onFocus={() => setHeld(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setHeld(false);
+            }}
           >
             {feedback.error ? (
               <CircleHelp size={18} aria-hidden="true" />
             ) : (
               <Check size={18} aria-hidden="true" />
             )}
-            <span>{message(feedback.text)}</span>
+            <span>
+              {feedback.plain && typeof feedback.text === 'string'
+                ? feedback.text
+                : message(feedback.text)}
+            </span>
             {feedback.undo && (
               <button
                 disabled={locked}
+                ref={(button) => {
+                  // The removed row took the focus with it: give it to « Annuler ».
+                  const active = document.activeElement;
+                  if (button && (!active || active === document.body)) button.focus();
+                }}
                 onClick={() => {
                   const undo = feedback.undo!;
                   setFeedback(null);
