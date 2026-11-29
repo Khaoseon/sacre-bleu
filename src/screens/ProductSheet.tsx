@@ -54,9 +54,23 @@ export function ProductSheet({
   );
   const minimum = draft ? draft.minimum : (product.minimum ?? null);
   const target = draft ? draft.target : (product.target ?? null);
+  // A change not sent yet when the sheet closes is sent at once, not lost; out of the sheet
+  // it is not quiet, so a refusal still reaches the user (global message).
+  const unsent = useRef<typeof draft>(null);
+  useEffect(() => {
+    unsent.current = draft;
+  }, [draft]);
+  useEffect(
+    () => () => {
+      const last = unsent.current;
+      if (last) store.submitThresholds(product.id, last.minimum, last.target, false);
+    },
+    [product.id, store],
+  );
   useEffect(() => {
     if (!draft) return;
     const timer = setTimeout(async () => {
+      unsent.current = null;
       const submitted = store.submitThresholds(product.id, draft.minimum, draft.target);
       if (!submitted) {
         setDraft(null);

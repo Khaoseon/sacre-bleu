@@ -256,6 +256,7 @@
   height: 40px;
 }
 button.quantity-value {
+  align-content: center;
   min-width: var(--target);
   min-height: var(--target);
   padding: 0 2px;

@@ -1354,7 +1354,7 @@ export class SharedPantryStore {
     return this.submit([{ action: 'put_away', payload }], 'Courses rangées.', { quiet: true });
   }
   /** Threshold and target from the product sheet: quiet, the sheet shows its own state. */
-  submitThresholds(productId: string, minimum: number | null, target: number | null) {
+  submitThresholds(productId: string, minimum: number | null, target: number | null, quiet = true) {
     return this.submit(
       [
         {
@@ -1363,7 +1363,7 @@ export class SharedPantryStore {
         },
       ],
       'Seuil enregistré.',
-      { productId, quiet: true },
+      { productId, quiet },
     );
   }
   /** Name, brand, package or category from the product sheet: quiet, shown on the sheet. */

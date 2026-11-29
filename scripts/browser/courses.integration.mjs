@@ -297,6 +297,17 @@ try {
   await line('Penne rigate').waitFor();
   assert.match(await line('Penne rigate').innerText(), /stock 7 · seuil 8/);
   log('sheet: threshold « Envoi… » then confirmed, the list follows; codes added and removed');
+  // A threshold changed just before closing the sheet is sent, never lost.
+  await nav.getByRole('button', { name: /^Stock/ }).click();
+  await stockPage.getByRole('button', { name: 'Fiche de Lentilles vertes' }).click();
+  await dialog.getByRole('button', { name: 'Seuil plus haut' }).click();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await page.waitForFunction(
+    () => window.fixture.state().products.find((p) => p.id === 'lentilles').minimum === 1,
+  );
+  await nav.getByRole('button', { name: /^Courses/ }).click();
+  log('sheet: a threshold changed right before closing is still sent');
 
   // 10. The search that creates: into the stock, or only onto the list.
   await nav.getByRole('button', { name: /^Stock/ }).click();
