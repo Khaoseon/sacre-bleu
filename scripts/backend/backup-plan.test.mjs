@@ -191,3 +191,33 @@ test('digest audit accepts only expected tables and detects changes or incomplet
   assert.match(fingerprintSQL(tables), /sha256/);
   assert.match(fingerprintSQL(tables), /collate "C"/);
 });
+test('cutover day: the eight historical migrations applied and only the refonte ones pending', async () => {
+  const { refonteVersions } = await import('./backup-plan.mjs');
+  const historical = [
+    ...versions,
+    '20261029000100',
+    '20261029000200',
+    '20261030000100',
+    '20261031000100',
+  ];
+  const all = [...historical, ...refonteVersions];
+  const names = all.map((v) => v + '_example.sql');
+  const rows = all.map((local, i) => ({ local, remote: i < 8 ? local : '' }));
+  // Without the explicit flag, the refonte history is refused.
+  assert.throws(() => backupPlan(rows, names), /--before-refonte/);
+  const plan = backupPlan(rows, names, false, false, false, false, false, true);
+  assert.deepEqual(plan.appliedVersions, historical);
+  assert.deepEqual(plan.pendingVersions, refonteVersions);
+  assert.equal(plan.files.length, 8);
+  // The eight-migration schema: photos and their counters are backed up.
+  assert(plan.tables.includes('private.product_photos'));
+  // A refonte migration already applied, a missing one, or a hole: refused.
+  const early = rows.map((r, i) => (i === 8 ? { ...r, remote: r.local } : r));
+  assert.throws(() => backupPlan(early, names, false, false, false, false, false, true));
+  assert.throws(() =>
+    backupPlan(rows.slice(0, -1), names.slice(0, -1), false, false, false, false, false, true),
+  );
+  const hole = rows.map((r, i) => (i === 7 ? { ...r, remote: '' } : r));
+  assert.throws(() => backupPlan(hole, names, false, false, false, false, false, true));
+  assert.throws(() => backupPlan(rows, names, false, false, false, false, true, true), /un seul/);
+});

@@ -84,14 +84,18 @@ After a migration: `npm run db:reset`, then `npm run test:db`, `npm run test:db:
 
 ## Production rollout procedure
 
-Reusable for the cutover (after phase 4) and for phase 5. Every step that touches a hosted project needs the owner's explicit request in the chat; the staging project goes through the same steps first.
+Reusable for the cutover (after phase 4, checklist in [refonte/JOUR-J.md](refonte/JOUR-J.md)) and for phase 5. Every step that touches a hosted project needs the owner's explicit request in the chat, in a chat dedicated to the rollout. Nothing here is run by the tests or the CI.
 
-1. **Freeze**: both phones stop using the app; note the time.
-2. **Backup**: `npm run backup:cloud -- --project-ref <ref> --destination <folder outside Git>` in an interactive terminal, then `npm run backup:verify` and `npm run backup:extract` ([BACKUP.md](BACKUP.md)). The tool requires the hosted migration history to match what it supports; update it with the migrations being rolled out before the next use.
+1. **Freeze**: both phones stop using the app (close it, no scan, no list change); note the time. Any intention still « à vérifier » on a phone is settled first (pill empty), otherwise it would be replayed against the new schema after the update.
+2. **Backup**: `npm run backup:cloud -- --project-ref <ref> --destination <folder outside Git> --before-refonte` in an interactive terminal (cutover day: the eight historical migrations applied, only the refonte ones pending; without the flag the tool refuses), then `npm run backup:verify` and `npm run backup:extract` ([BACKUP.md](BACKUP.md)). After the cutover, extend the tool to the new schema before its next use (supported history and tables in `backup-plan.mjs`, `restore-import.mjs`, `cloud-audit.sql`).
 3. **Rehearsal on a fresh copy**: `node scripts/backend/rehearse.mjs <extraction> [--patch <untracked data patch>]` on the local stack. Before and after totals must match, or every difference must be explained (see [refonte/PHASE1.md](refonte/PHASE1.md) for the expected kinds). Run the backend and browser suites on the migrated copy's schema.
-4. **Push**: `npx supabase db push --linked` after reviewing `npx supabase migration list --linked`; redeploy the Edge function `product-lookup` when its shared code changed.
-5. **Deploy** the matching front (preview first, then production) and update the PWA on both phones.
-6. **Totals**: read the same aggregate totals on the hosted project (`scripts/backend/rehearsal-totals.sql`: aggregate counts only, through a session-temporary function) and compare them with the rehearsal.
-7. **Clean up**: delete the plaintext extraction; keep the encrypted archive and its passphrase separately.
+4. **Push**: review `npx supabase migration list --linked` (only the expected migrations pending), then `npx supabase db push --linked`; redeploy the Edge function when its shared code changed (`npx supabase functions deploy product-lookup`; it did change for the cutover).
+5. **Deploy** the matching front. Cloudflare Pages builds `npm run build:cloud` (output `dist-cloud`) with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set in its environment; the build fails without them, and the Content-Security-Policy is generated from the URL. Pushing a branch makes a preview deployment wired to the same project: push only after step 4, check the preview, then merge into `main` for production.
+6. **Update the PWA on both phones**, old version erased: the old front must never talk to the new schema, and its service worker, cached snapshot and journal belong to the old version.
+   - Android (Chrome or installed app): Chrome → ⋮ → Paramètres → Paramètres des sites → Toutes les sites → the app's address → **Effacer et réinitialiser**; then open the address in Chrome, sign in again, and install the app again (⋮ → Installer l'application) if its icon no longer opens it.
+   - iPhone (Safari or home screen app): Réglages → Apps → Safari → Avancé → Données des sites web → the app's address → Supprimer; remove the home screen icon, open the address in Safari, sign in again, Partager → Sur l'écran d'accueil.
+   - Check: Réglages → À propos shows the version of the deployed commit; Diagnostic → « Copier le rapport » shows the same build.
+7. **Totals**: read the same aggregate totals on the hosted project (`scripts/backend/rehearsal-totals.sql`: aggregate counts only, through a session-temporary function) and compare them with the rehearsal.
+8. **Clean up**: delete the plaintext extraction; keep the encrypted archive and its passphrase separately.
 
-Rollback after a push is a restore from the archive into a new project ([BACKUP.md](BACKUP.md)); this is why step 3 must be green before step 4.
+Rollback after a push is a restore from the archive into a new project ([BACKUP.md](BACKUP.md)); this is why step 3 must be green before step 4. Before step 4, stopping costs nothing: the hosted project and the old front are untouched.

@@ -60,6 +60,11 @@ begin
     execute 'select count(*) from public.shopping_marks' into n;
     extra := extra || jsonb_build_object('shopping_marks', n);
   end if;
+  -- Phase 4: extra barcodes (none right after the cutover) and member first names.
+  if to_regclass('public.product_barcodes') is not null then
+    execute 'select count(*) from public.product_barcodes' into n;
+    extra := extra || jsonb_build_object('extra_barcodes', n);
+  end if;
   return result || extra;
 end $$;
 select pg_temp.rehearsal_totals();
