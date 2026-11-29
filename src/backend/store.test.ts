@@ -999,3 +999,113 @@ describe('products to complete in the domain model', () => {
     expect(backupSnapshot(snapshot(1, [row])).products[0].name).toBe('3270190008217');
   });
 });
+describe('phase 4: put away, direct quantities, thresholds', () => {
+  const plan = {
+    entries: [{ product_id: 'p', quantity: 3 }],
+    items: ['line'],
+    marks: [],
+    unchecked_items: [],
+    unchecked_marks: ['q'],
+  };
+  it('puts away in one quiet request: pending beside the stock until the receipt', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 1)]));
+    await f.store.refresh();
+    let answer!: (receipt: MutationReceipt) => void;
+    f.execute.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const submitted = f.store.submitPutAway(plan)!;
+    await settle();
+    const view = f.store.getSnapshot();
+    // Nothing is shown as done: the confirmed stock is unchanged, the 3 wait beside it.
+    expect(view.snapshot?.products[0].quantity).toBe(1);
+    expect(view.stock.p).toEqual({ delta: 3, uncertain: false });
+    expect(view.rows).toMatchObject({ line: true, 'auto:q': true });
+    expect(f.execute).toHaveBeenCalledTimes(1);
+    // Empty lists are not sent.
+    expect(f.execute.mock.calls[0][2]).toEqual({
+      action: 'put_away',
+      payload: { entries: plan.entries, items: ['line'], unchecked_marks: ['q'] },
+    });
+    answer(moved(2, product('p', 4)));
+    expect(await submitted.settled).toMatchObject({ status: 'done' });
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(4);
+    expect(f.store.getSnapshot().stock).toEqual({});
+    expect(f.store.getSnapshot().notice).toBe('');
+  });
+  it('a lost answer stays to check and is replayed with the same key, never doubled', async () => {
+    const f = setup(20, snapshot(1, [product('p', 1)]));
+    await f.store.refresh();
+    f.execute.mockImplementationOnce(() => new Promise(() => {}));
+    const submitted = f.store.submitPutAway(plan)!;
+    let outcome: unknown = null;
+    void submitted.settled.then((value) => (outcome = value));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(f.store.getSnapshot().uncertain?.id).toBe(submitted.id);
+    expect(f.store.getSnapshot().stock.p).toEqual({ delta: 3, uncertain: true });
+    expect(outcome).toBeNull();
+    expect(f.store.submitPutAway(plan)).toBeNull();
+    f.execute.mockResolvedValueOnce(moved(2, product('p', 4)));
+    await f.store.resume();
+    await settle();
+    expect(outcome).toMatchObject({ status: 'done' });
+    expect(f.execute.mock.calls.map((call) => call[0])).toEqual([submitted.id, submitted.id]);
+  });
+  it('a refusal is final: nothing written, the stock is read again', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 1)]));
+    await f.store.refresh();
+    f.execute.mockRejectedValueOnce(
+      new BackendError('shopping_not_found', 'rejected', 'P0002', 'shopping_not_found'),
+    );
+    const outcome = await f.store.submitPutAway(plan)!.settled;
+    expect(outcome).toMatchObject({ status: 'refused', reason: 'shopping_not_found' });
+    expect(f.store.getSnapshot().stock).toEqual({});
+    expect(f.getSnapshot).toHaveBeenCalledTimes(2);
+  });
+  it('« fixer à N » joins the ± batch as a delta from confirmed plus pending', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 3)]));
+    await f.store.refresh();
+    expect(f.store.changeStock({ id: 'p' }, 1)).toBe(true);
+    expect(f.store.setStock({ id: 'p' }, 10)).toBe(true);
+    expect(f.store.getSnapshot().stock.p.delta).toBe(7);
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(3);
+    expect(f.store.setStock({ id: 'p' }, 10)).toBe(true);
+    expect(f.store.setStock({ id: 'p' }, -1)).toBe(false);
+    expect(f.store.setStock({ id: 'p' }, 2.5)).toBe(false);
+    f.execute.mockResolvedValueOnce(moved(2, product('p', 10)));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(f.execute).toHaveBeenCalledTimes(1);
+    expect(f.execute.mock.calls[0][2]).toEqual({
+      action: 'stock_batch',
+      payload: { deltas: [{ product_id: 'p', delta: 7 }] },
+    });
+    expect(f.store.getSnapshot().snapshot?.products[0].quantity).toBe(10);
+  });
+  it('fixing back to the confirmed value cancels the pending taps', async () => {
+    vi.useFakeTimers();
+    const f = setup(12000, snapshot(1, [product('p', 3)]));
+    await f.store.refresh();
+    f.store.changeStock({ id: 'p' }, 1);
+    f.store.changeStock({ id: 'p' }, 1);
+    expect(f.store.setStock({ id: 'p' }, 3)).toBe(true);
+    expect(f.store.getSnapshot().stock).toEqual({});
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+  it('thresholds from the sheet are quiet and mark the product row until the receipt', async () => {
+    const f = setup(12000, snapshot(1, [product('p', 3)]));
+    await f.store.refresh();
+    let answer!: (receipt: MutationReceipt) => void;
+    f.execute.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const submitted = f.store.submitThresholds('p', null, 6)!;
+    await settle();
+    expect(f.store.getSnapshot().rows.p).toBe(true);
+    // Without a threshold, no target is sent.
+    expect(f.execute.mock.calls[0][2]).toEqual({
+      action: 'update_product',
+      payload: { product_id: 'p', minimum: null, target: null },
+    });
+    answer(moved(2, product('p', 3)));
+    expect(await submitted.settled).toMatchObject({ status: 'done' });
+    expect(f.store.getSnapshot().rows).toEqual({});
+  });
+});

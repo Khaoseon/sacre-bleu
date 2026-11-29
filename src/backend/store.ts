@@ -3,7 +3,9 @@ import { backendError, BackendError } from './errors';
 import { applyReceipt, patchable } from './receipts';
 import {
   autoLineProduct,
+  deltaToReach,
   MAX_QUANTITY,
+  type PutAwayPlan,
   shoppingLines,
   type Category,
   type Product,
@@ -370,7 +372,24 @@ export class SharedPantryStore {
           case 'update_product':
           case 'delete_product':
           case 'photo':
+          case 'add_barcode':
+          case 'remove_barcode':
             rows[command.payload.product_id] = true;
+            break;
+          case 'put_away':
+            // The quantities wait beside the confirmed stock, never added to it.
+            for (const entry of command.payload.entries ?? [])
+              move(entry.product_id, entry.quantity);
+            for (const id of [
+              ...(command.payload.items ?? []),
+              ...(command.payload.unchecked_items ?? []),
+            ])
+              rows[id] = true;
+            for (const id of [
+              ...(command.payload.marks ?? []),
+              ...(command.payload.unchecked_marks ?? []),
+            ])
+              rows[`auto:${id}`] = true;
             break;
         }
     }
@@ -898,10 +917,23 @@ export class SharedPantryStore {
     });
   }
   /**
-   * One tap on ±: joins the batch not sent yet (one delta per product), or starts the next one.
-   * Accepted only within 0…9999 of the confirmed quantity plus what is already pending.
+   * « Fixer à N » : the difference with the confirmed quantity plus what is pending, sent as
+   * a delta through the same batch as the ± taps (never as an absolute value).
    */
-  changeStock(p: Pick<Product, 'id'>, delta: 1 | -1): boolean {
+  setStock(p: Pick<Product, 'id'>, target: number): boolean {
+    const confirmed = this.view.snapshot?.products.find((x) => x.id === p.id);
+    if (!confirmed || !Number.isSafeInteger(target) || target < 0 || target > MAX_QUANTITY)
+      return false;
+    const delta = deltaToReach(confirmed.quantity, this.view.stock[p.id]?.delta ?? 0, target);
+    return delta === 0 ? true : this.changeStock(p, delta);
+  }
+  /**
+   * One tap on ± (or a direct quantity): joins the batch not sent yet (one delta per product),
+   * or starts the next one. Accepted only within 0…9999 of the confirmed quantity plus what is
+   * already pending.
+   */
+  changeStock(p: Pick<Product, 'id'>, delta: number): boolean {
+    if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > MAX_QUANTITY) return false;
     if (!this.writable) {
       this.publish({ error: 'Actualisez la réserve avant de la modifier.' });
       return false;
@@ -1259,5 +1291,49 @@ export class SharedPantryStore {
   }
   clearChecked() {
     return this.mutate([{ action: 'clear_checked', payload: {} }], 'Articles cochés retirés.');
+  }
+  /**
+   * « Ranger les courses » : one put_away (one transaction, one revision). Quiet: the screen
+   * shows « Rangement… » and its own final outcome, after a lost answer replayed too.
+   */
+  submitPutAway(plan: PutAwayPlan) {
+    const payload = Object.fromEntries(
+      Object.entries(plan).filter(([, list]) => (list as unknown[]).length),
+    ) as PutAwayPlan;
+    return this.submit([{ action: 'put_away', payload }], 'Courses rangées.', { quiet: true });
+  }
+  /** Threshold and target from the product sheet: quiet, the sheet shows its own state. */
+  submitThresholds(productId: string, minimum: number | null, target: number | null) {
+    return this.submit(
+      [
+        {
+          action: 'update_product',
+          payload: { product_id: productId, minimum, target: minimum === null ? null : target },
+        },
+      ],
+      'Seuil enregistré.',
+      { productId, quiet: true },
+    );
+  }
+  addBarcode(productId: string, barcode: string) {
+    return this.mutate(
+      [{ action: 'add_barcode', payload: { product_id: productId, barcode } }],
+      'Code-barres ajouté.',
+      { productId },
+    );
+  }
+  removeBarcode(productId: string, barcode: string) {
+    return this.mutate(
+      [{ action: 'remove_barcode', payload: { product_id: productId, barcode } }],
+      'Code-barres retiré.',
+      { productId },
+    );
+  }
+  /** The first name shown on the manual lines this account adds. */
+  setMemberName(name: string | null) {
+    return this.mutate(
+      [{ action: 'set_member_name', payload: { name: name?.trim() || null } }],
+      'Prénom enregistré.',
+    );
   }
 }

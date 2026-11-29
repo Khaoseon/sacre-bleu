@@ -407,7 +407,10 @@ export function saveProduct(state: State, product: Product): State {
   const barcode = product.barcode?.trim() || undefined;
   if (barcode && !/^\d{4,32}$/.test(barcode))
     throw new Error('Le code-barres doit contenir de 4 à 32 chiffres.');
-  if (barcode && state.products.some((p) => p.id !== product.id && p.barcode === barcode))
+  if (
+    barcode &&
+    state.products.some((p) => p.id !== product.id && productCodes(p).includes(barcode))
+  )
     throw new Error('Ce code-barres appartient déjà à un autre produit.');
   const clean = {
     ...product,
@@ -553,13 +556,8 @@ export function barcodeIdentity(code: string): string {
 
 export function findProductByBarcode(products: Product[], code: string): Product | undefined {
   return (
-    products.find((product) => product.barcode === code) ??
-    (validCameraBarcode(code)
-      ? products.find(
-          (product) =>
-            product.barcode && barcodeIdentity(product.barcode) === barcodeIdentity(code),
-        )
-      : undefined)
+    products.find((product) => productCodes(product).includes(code)) ??
+    (validCameraBarcode(code) ? findByCode(products, code) : undefined)
   );
 }
 
@@ -628,4 +626,155 @@ export class ScanRecognition {
     this.hold(code, now);
     return code;
   }
+}
+
+// Phase 4: groups, putting away, direct quantities, several codes ---------------------
+
+/** Every code of a product: its main code first, then its extra codes (oldest first). */
+type Coded = { barcode?: string | null; barcodes?: string[] };
+export function productCodes(p: Coded): string[] {
+  return [p.barcode, ...(p.barcodes ?? [])].filter((code): code is string => !!code);
+}
+/** A product found by any of its codes; UPC-A and EAN-13 forms of one code match. */
+export function findByCode<P extends Coded>(products: P[], code: string): P | undefined {
+  const identity = barcodeIdentity(code);
+  return (
+    products.find((p) => productCodes(p).includes(code)) ??
+    products.find((p) => productCodes(p).some((c) => barcodeIdentity(c) === identity))
+  );
+}
+/** A run of rows under one category header; no category is « Sans catégorie », last. */
+export interface Group<T> {
+  category?: Category;
+  items: T[];
+}
+function grouped<T>(items: T[], categoryOf: (item: T) => Category | undefined): Group<T>[] {
+  const groups = new Map<string, Group<T>>();
+  for (const item of items) {
+    const category = categoryOf(item);
+    const key = category?.id ?? '';
+    if (!groups.has(key)) groups.set(key, { category, items: [] });
+    groups.get(key)!.items.push(item);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      (a.category ? 0 : 1) - (b.category ? 0 : 1) ||
+      (a.category?.sortOrder ?? 0) - (b.category?.sortOrder ?? 0),
+  );
+}
+const byName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
+/** The category a shopping line is shown under: that of its product, else its own. */
+export function lineCategory(state: Pick<State, 'products'>, item: ShoppingItem) {
+  if (item.productId) {
+    const product = state.products.find((p) => p.id === item.productId);
+    if (product) return product.category;
+  }
+  return item.category;
+}
+/** Shopping list by category (order of the reserve); checked lines sink to the bottom. */
+export function shoppingGroups(state: Pick<State, 'products' | 'shopping'>) {
+  return grouped(state.shopping, (item) => lineCategory(state, item)).map((group) => ({
+    ...group,
+    items: [...group.items].sort((a, b) => Number(a.checked) - Number(b.checked) || byName(a, b)),
+  }));
+}
+/**
+ * Stock by category: products to complete are shown apart (the « À compléter » box);
+ * products by name, exhausted ones at the bottom of their group.
+ */
+export function stockGroups(
+  state: Pick<State, 'products'>,
+  { query = '', lowOnly = false }: { query?: string; lowOnly?: boolean } = {},
+) {
+  const wanted = normalize(query.trim());
+  const products = state.products.filter(
+    (p) =>
+      !p.incompleteSince &&
+      (!lowOnly || inAlert(p)) &&
+      (!wanted ||
+        normalize([p.name, p.brand, ...productCodes(p)].filter(Boolean).join(' ')).includes(
+          wanted,
+        )),
+  );
+  return grouped(products, (p) => p.category).map((group) => ({
+    ...group,
+    items: [...group.items].sort(
+      (a, b) => Number(a.quantity === 0) - Number(b.quantity === 0) || byName(a, b),
+    ),
+  }));
+}
+/**
+ * « Fixer à N » : the delta that brings the confirmed quantity plus what is already pending
+ * to N. Sent through the same batch as the ± taps, never as an absolute value.
+ */
+export function deltaToReach(confirmed: number, pending: number, target: number): number {
+  integer(target);
+  return target - (confirmed + pending);
+}
+/** Where a quantity stands against its threshold and target (stock row gauge). */
+export function stockLevel(p: Pick<Product, 'quantity' | 'minimum' | 'target'>) {
+  if (p.minimum === undefined) return { state: 'untracked' as const, ratio: 0 };
+  const full = Math.max(1, p.target ?? p.minimum);
+  return {
+    state: inAlert(p) ? ('low' as const) : ('ok' as const),
+    ratio: Math.min(1, p.quantity / full),
+  };
+}
+/** One line of « Ranger les courses »: the quantity that enters, or « Pas trouvé ». */
+export interface PutAwayChoice {
+  quantity: number;
+  found: boolean;
+}
+export interface PutAwayPlan {
+  entries: { product_id: string; quantity: number }[];
+  items: string[];
+  marks: string[];
+  unchecked_items: string[];
+  unchecked_marks: string[];
+}
+/**
+ * The single put_away payload for the checked lines. A found product line enters its
+ * quantity (summed per product: one entry per product); a found free item only leaves the
+ * list; a line not found stays in the list, unchecked. Throws on a quantity outside 1…9999.
+ */
+export function putAwayPlan(
+  state: Pick<State, 'products' | 'shopping'>,
+  choices: Record<string, PutAwayChoice>,
+): PutAwayPlan {
+  const plan: PutAwayPlan = {
+    entries: [],
+    items: [],
+    marks: [],
+    unchecked_items: [],
+    unchecked_marks: [],
+  };
+  const totals = new Map<string, number>();
+  for (const line of state.shopping.filter((item) => item.checked)) {
+    const choice = choices[line.id] ?? { quantity: line.quantity, found: true };
+    const product = line.productId
+      ? state.products.find((p) => p.id === line.productId)
+      : undefined;
+    if (!choice.found) {
+      if (line.automatic) plan.unchecked_marks.push(line.productId!);
+      else plan.unchecked_items.push(line.id);
+      continue;
+    }
+    if (line.automatic) plan.marks.push(line.productId!);
+    else plan.items.push(line.id);
+    if (!product) continue;
+    integer(choice.quantity);
+    if (choice.quantity < 1) throw new Error('La quantité doit être un entier entre 1 et 9 999.');
+    totals.set(product.id, (totals.get(product.id) ?? 0) + choice.quantity);
+  }
+  for (const [productId, quantity] of totals) {
+    integer(quantity);
+    plan.entries.push({ product_id: productId, quantity });
+  }
+  return plan;
+}
+/** The initial shown on a manual line: first letter of the first name of its author. */
+export function initial(name: string | null | undefined): string {
+  const first = name?.trim().match(/\p{L}|\p{N}/u)?.[0];
+  return first ? first.toLocaleUpperCase('fr') : '';
 }

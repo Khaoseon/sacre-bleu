@@ -13,7 +13,7 @@
  */
 import type { MutationReceipt, ReserveSnapshot } from '../backend/contracts';
 import type { IntentOutcome, SharedPantryStore, Submitted } from '../backend/store';
-import { barcodeIdentity, MAX_QUANTITY } from '../model';
+import { barcodeIdentity, findByCode, MAX_QUANTITY } from '../model';
 import type { LookupResult, ProductProvider } from '../productInfo';
 
 export const GROUP_WINDOW_MS = 10000;
@@ -179,13 +179,9 @@ export class ScanSession {
   private snapshot(): ReserveSnapshot | null {
     return this.options.store.getSnapshot().snapshot;
   }
+  /** Any code of a product: its main code or one of its extra codes (phase 4). */
   private findProduct(barcode: string) {
-    const products = this.snapshot()?.products ?? [];
-    const identity = barcodeIdentity(barcode);
-    return (
-      products.find((p) => p.barcode === barcode) ??
-      products.find((p) => p.barcode && barcodeIdentity(p.barcode) === identity)
-    );
+    return findByCode(this.snapshot()?.products ?? [], barcode);
   }
   private watch() {
     const view = this.options.store.getSnapshot();
