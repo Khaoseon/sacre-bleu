@@ -1,5 +1,14 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'La quantité doit être un entier entre 1 et 9 999.': {
+    fr: 'La quantité doit être un entier entre 1 et 9 999.',
+    en: 'The quantity must be a whole number from 1 to 9,999.',
+  },
+  'Courses rangées.': { fr: 'Courses rangées.', en: 'Groceries put away.' },
+  'Seuil enregistré.': { fr: 'Seuil enregistré.', en: 'Threshold saved.' },
+  'Code-barres ajouté.': { fr: 'Code-barres ajouté.', en: 'Barcode added.' },
+  'Code-barres retiré.': { fr: 'Code-barres retiré.', en: 'Barcode removed.' },
+  'Prénom enregistré.': { fr: 'Prénom enregistré.', en: 'First name saved.' },
   'Ce code-barres n’est plus associé à ce produit. Actualisez la réserve.': {
     fr: 'Ce code-barres n’est plus associé à ce produit. Actualisez la réserve.',
     en: 'This barcode is no longer linked to this product. Refresh the pantry.',
