@@ -2,7 +2,7 @@
 
 Décisions prises par le propriétaire, à respecter dans chaque phase. Une décision ne change qu'avec son accord explicite ; consigner alors la nouvelle version ici, datée. Les identifiants (P1, HS-4…) renvoient à [AUDIT.md](AUDIT.md).
 
-Dernière mise à jour : 27 novembre 2026 (phase 3b : propositions arbitrées pour la phase 4, recette sur téléphone).
+Dernière mise à jour : 29 novembre 2026 (phase 4 : la recette iPhone n'est plus un préalable à la bascule).
 
 ## Usage et comptes
 
@@ -57,11 +57,12 @@ Dernière mise à jour : 27 novembre 2026 (phase 3b : propositions arbitrées po
 ## Mise en production
 
 - La production reste sur l'ancien front et ses 8 migrations **jusqu'au jour J**. D'ici là, les nouvelles migrations peuvent être incompatibles avec l'ancien front ; les tests se font en local et sur le projet de recette.
-- **Jour J : après la phase 4 et sa recette sur les deux téléphones.** La phase 5 suivra la même procédure, documentée dans [BACKEND.md](../BACKEND.md) : sauvegarde, répétition sur copie fraîche, `db push`, déploiement, relevé des totaux.
+- **Jour J : après la phase 4 et sa recette sur le Samsung** (29 novembre 2026, remplace « sur les deux téléphones »). La phase 5 suivra la même procédure, documentée dans [BACKEND.md](../BACKEND.md) : sauvegarde, répétition sur copie fraîche, `db push`, déploiement, relevé des totaux.
 - Aucune écriture sur un projet hébergé (production ou recette) sans demande explicite du propriétaire dans le chat.
 
 ## Recette sur téléphone
 
+- **Phase 4 (29 novembre 2026) : la recette iPhone n'est plus un préalable à la bascule.** Le propriétaire n'a pas l'iPhone et ne l'attend pas : la bascule se fait après la recette Samsung, la recette iPhone (phases 3b et 4) a lieu après, dès que l'iPhone est disponible. En conséquence, l'app doit rester **pleinement utilisable si la caméra se comporte mal sur iOS** (autorisation redemandée à chaque lancement, caméra indisponible ou refusée, pas de vibration) : saisie d'un code toujours possible, Stock et Courses indépendants de la caméra.
 - Phase 3b (26 novembre 2026, remplace la décision précédente) : la recette se fait avec **`phone:serve` en réseau local**, branché sur la **pile Supabase locale**, certificat de confiance installé sur l'iPhone ([RECETTE.md](RECETTE.md)). Un **projet Supabase de recette** distinct ne sera créé (par le propriétaire) que si un besoin apparaît. **Jamais sur la production.**
 
 ## Interface (phase 3b, 26 novembre 2026)
@@ -83,7 +84,7 @@ Dernière mise à jour : 27 novembre 2026 (phase 3b : propositions arbitrées po
 - **Plusieurs codes-barres par produit** : **phase 4**. Aujourd'hui un produit n'a qu'un code et « C'est un produit que j'ai déjà » remplace l'ancien ; avec plusieurs codes, l'ancien emballage et le nouveau seront reconnus tous les deux.
 - **« Ranger les courses » par le même mécanisme d'écriture que le scanner** (intention silencieuse `submit` du store, état « Rangement… », issue définitive au reçu, rejouée avec la même clé après une réponse perdue) : **phase 4**.
 - **Manrope 700** ajoutée (source officielle `googlefonts/manrope`, OFL) pour les boutons, la bascule de mode et le toast de scan.
-- **Recette** : l'autorité de certification locale est contrainte par nom aux adresses IPv4 privées et conservée hors du dépôt ; le propriétaire garde son certificat sur l'iPhone jusqu'à la recette de la phase 4, puis le retire ([RECETTE.md](RECETTE.md)).
+- **Recette** : l'autorité de certification locale est contrainte par nom aux adresses IPv4 privées et conservée hors du dépôt ; le propriétaire installera le certificat sur l'iPhone pour sa recette (après la bascule, sur la pile locale) puis le retirera ([RECETTE.md](RECETTE.md)).
 
 ## Ordre des phases
 
@@ -94,7 +95,7 @@ Nouvel ordre au 26 novembre 2026 (remplace l'ordre du 25 novembre) :
 - **2** Écritures fluides (P5 et journal persistant) — **faite**.
 - **3a** Revue produit et maquettes ([PRODUIT.md](PRODUIT.md), [maquettes/](maquettes/)) — **faite**, sans toucher au code de l'app.
 - **3b** Système visuel, cadre de l'app et scanner (session continue, toast ×N, boîte « À compléter ») — **faite** (26 novembre 2026), recette sur téléphone à faire ([RECETTE.md](RECETTE.md)).
-- **4** Liste de courses, « Ranger les courses » et page stock, puis **bascule en production** (jour J, voir « Mise en production »).
+- **4** Liste de courses, « Ranger les courses » et page stock, puis **bascule en production** (jour J, voir « Mise en production ») — en cours ([PHASE4.md](PHASE4.md)). Recette iPhone après la bascule.
 - **5** Réglages, réinitialisation du mot de passe, historique, Realtime, accessibilité, performance.
 
 Les écritures passent avant le scanner : la session continue suppose que les appuis rapides ne sont plus perdus (ST-1). Le système visuel est posé en 3b avec le cadre et le scanner, puis appliqué aux autres écrans en phase 4. Chaque phase a son propre chat ; ce qu'elle sait de la refonte vient d'`AGENTS.md`, de `CLAUDE.md` et de `docs/refonte/`.
