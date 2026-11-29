@@ -42,6 +42,36 @@ export type Database = {
           },
         ];
       };
+      product_barcodes: {
+        Row: {
+          barcode: string;
+          created_at: string;
+          product_id: string;
+          reserve_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          barcode: string;
+          created_at?: string;
+          product_id: string;
+          reserve_id: string;
+        };
+        Update: {
+          barcode?: string;
+          created_at?: string;
+          product_id?: string;
+          reserve_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'product_barcodes_reserve_id_product_id_fkey';
+            columns: ['reserve_id', 'product_id'];
+            isOneToOne: false;
+            referencedRelation: 'products';
+            referencedColumns: ['reserve_id', 'id'];
+          },
+        ];
+      };
       product_stock: {
         Row: {
           minimum: number | null;

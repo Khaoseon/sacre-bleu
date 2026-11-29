@@ -355,3 +355,34 @@ test('put-away racing with a scan applies both movements in two serialized revis
     ).rows[0];
     assert.deepEqual(state, { quantity: 5, marks: 0 });
   }));
+test('the same code given to two products at once is refused for the second one', async () =>
+  fixture(async (ctx) => {
+    const first = await product(ctx, 1);
+    const second = (
+      await rpc(ctx.a, ctx.reserve, 'create_product', {
+        name: 'Other product',
+        initial_quantity: 0,
+      })
+    ).product_id;
+    const result = await blockedPair(
+      ctx.admin,
+      ctx.a,
+      ctx.b,
+      () => rpc(ctx.a, ctx.reserve, 'add_barcode', { product_id: first, barcode: '8076809513753' }),
+      () =>
+        rpc(ctx.b, ctx.reserve, 'add_barcode', { product_id: second, barcode: '8076809513753' }),
+    );
+    assert.equal(result.a.product_id, first);
+    assert.equal(
+      result.b.error?.message,
+      'barcode_taken',
+      'The second writer waited, then saw the code taken',
+    );
+    const owners = (
+      await ctx.admin.query(
+        `select product_id from public.product_barcodes where barcode = '8076809513753'
+         union all select id from public.products where barcode = '8076809513753'`,
+      )
+    ).rows;
+    assert.deepEqual(owners, [{ product_id: first }]);
+  }));

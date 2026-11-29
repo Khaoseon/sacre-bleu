@@ -16,6 +16,8 @@ export interface Product {
   /** Waiting in « À compléter » since this ISO date: created by a scan, not yet reviewed. */
   incompleteSince?: string;
   barcode?: string;
+  /** Other codes of the same product (old and new packaging), oldest first. */
+  barcodes?: string[];
   brand?: string;
   size?: number;
   unit?: Unit;

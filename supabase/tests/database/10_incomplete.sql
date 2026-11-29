@@ -95,11 +95,12 @@ select is(pg_temp.code($$select pg_temp.act('merge_product',jsonb_build_object('
 select is(pg_temp.code($$select pg_temp.act('merge_product',jsonb_build_object('product_id',pg_temp.sel(),'into_id',pg_temp.sel()))$$),'invalid_payload','Not into itself');
 insert into fixture values ('merged',pg_temp.act('merge_product',jsonb_build_object('product_id',pg_temp.sel(),'into_id',pg_temp.penne())));
 select is(pg_temp.product(pg_temp.sel()),null::public.products,'The incomplete product is gone');
-select is((pg_temp.product(pg_temp.penne())).barcode,'8076809513753','The existing product takes the new code');
+select is((pg_temp.product(pg_temp.penne())).barcode,'8076802085738','The existing product keeps its code (phase 4)');
+select is((select array_agg(barcode)::text from public.product_barcodes where product_id = pg_temp.penne()::uuid),'{8076809513753}','And gains the new one');
 select is(pg_temp.stock(pg_temp.penne()),3,'And the stock (1 + 2)');
 select is((pg_temp.got('merged')->'changes'->'removed'->'products'->>0),pg_temp.sel(),'Receipt removes the merged product');
 select is((pg_temp.got('merged')->'changes'->'products'->0->>'quantity')::integer,3,'Receipt carries the new stock');
-select is((select count(*) from public.products where reserve_id = pg_temp.r() and barcode = '8076802085738'),0::bigint,'The old code is free again');
+select is((pg_temp.got('merged')->'changes'->'products'->0->'barcodes'),'["8076809513753"]'::jsonb,'Receipt carries the extra code');
 
 -- Shared lookup delay: capped at 10 minutes.
 reset role;

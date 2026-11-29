@@ -15,6 +15,9 @@ const reasons: Record<string, string> = {
   stock_insufficient: 'Stock insuffisant pour ce retrait.',
   stock_limit: 'Quantité ou capacité de la réserve dépassée.',
   barcode_taken: 'Ce code-barres est déjà utilisé dans votre réserve.',
+  invalid_barcode: 'Le code-barres doit contenir de 4 à 32 chiffres.',
+  barcode_not_found: 'Ce code-barres n’est plus associé à ce produit. Actualisez la réserve.',
+  barcode_limit: 'Ce produit a déjà 20 codes-barres.',
   product_not_found: 'Cet élément n’existe plus. Actualisez la réserve.',
   shopping_not_found: 'Cet élément n’existe plus. Actualisez la réserve.',
   idempotency_key_reused:

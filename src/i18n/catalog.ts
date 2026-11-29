@@ -1,5 +1,13 @@
 /** French source keys are stable presentation IDs, never stored business values. */
 export const catalog = {
+  'Ce code-barres n’est plus associé à ce produit. Actualisez la réserve.': {
+    fr: 'Ce code-barres n’est plus associé à ce produit. Actualisez la réserve.',
+    en: 'This barcode is no longer linked to this product. Refresh the pantry.',
+  },
+  'Ce produit a déjà 20 codes-barres.': {
+    fr: 'Ce produit a déjà 20 codes-barres.',
+    en: 'This product already has 20 barcodes.',
+  },
   'Correction non appliquée : la réserve a changé · stock {0}': {
     fr: 'Correction non appliquée : la réserve a changé · stock {0}',
     en: 'Correction not applied: the pantry changed · stock {0}',

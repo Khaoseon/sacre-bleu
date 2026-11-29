@@ -168,6 +168,7 @@ export function snapshotState(snapshot: ReserveSnapshot, sort: Sort): State {
     name: p.name ?? '',
     incompleteSince: p.incomplete_since ?? undefined,
     barcode: p.barcode ?? undefined,
+    barcodes: p.barcodes?.length ? [...p.barcodes] : undefined,
     brand: p.brand ?? undefined,
     size: p.size ?? undefined,
     unit: p.unit ?? undefined,

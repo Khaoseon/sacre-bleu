@@ -91,6 +91,7 @@ export function snapshotFromState(state: State, stamp = '2026-10-30T12:00:00Z'):
       photo_version: 0,
       off_barcode: p.external?.barcode ?? null,
       off_image_url: p.external?.imageUrl ?? null,
+      barcodes: [...(p.barcodes ?? [])],
       stock_version: 1,
       quantity: p.quantity,
       minimum: p.minimum ?? null,
@@ -187,8 +188,10 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
       const barcode = (payload.barcode as string | null)?.trim() || null;
       if (barcode !== null && !/^[0-9]{4,32}$/.test(barcode))
         throw refusal('23514', 'invalid_field');
-      if (barcode && snapshot.products.some((x) => x.id !== p.id && x.barcode === barcode))
-        throw refusal('23505', 'barcode_taken');
+      const owner = barcode ? codeOwner(barcode) : undefined;
+      if (owner && owner.id !== p.id) throw refusal('23505', 'barcode_taken');
+      // One of its own extra codes becomes the main code (guard_main_barcode).
+      if (barcode) p.barcodes = (p.barcodes ?? []).filter((code) => code !== barcode);
       p.barcode = barcode;
     }
     if ('brand' in payload) p.brand = (payload.brand as string | null)?.trim() || null;
@@ -199,6 +202,14 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
     if ('off_barcode' in payload) p.off_barcode = (payload.off_barcode as string | null) ?? null;
     if ('off_image_url' in payload)
       p.off_image_url = (payload.off_image_url as string | null) ?? null;
+  };
+  /** The product holding a code, as main or extra code (one code, one product). */
+  const codeOwner = (code: string) =>
+    snapshot.products.find((x) => x.barcode === code || (x.barcodes ?? []).includes(code));
+  const addExtra = (p: Product, code: string) => {
+    if (codeOwner(code)) throw refusal('23505', 'barcode_taken');
+    if ((p.barcodes ?? []).length >= 19) throw refusal('23514', 'barcode_limit');
+    p.barcodes = [...(p.barcodes ?? []), code];
   };
   /** products_named_unless_incomplete */
   const named = (p: Partial<Product>) => {
@@ -231,6 +242,7 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
     photo_version: 0,
     off_barcode: null,
     off_image_url: null,
+    barcodes: [],
     stock_version: 1,
     quantity: 0,
     minimum: null,
@@ -411,8 +423,14 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         const source = product(payload.product_id);
         if (!source.incomplete_since) throw refusal('22023', 'product_complete');
         const target = product(payload.into_id);
+        const codes = [source.barcode, ...(source.barcodes ?? [])].filter(
+          (code): code is string => !!code,
+        );
         const detached = remove(source.id);
-        if (source.barcode) target.barcode = source.barcode;
+        // The chosen product keeps its code and gains the codes of the incomplete one.
+        for (const code of codes)
+          if (!target.barcode) target.barcode = code;
+          else addExtra(target, code);
         if (target.off_barcode === null) {
           target.off_barcode = source.off_barcode;
           target.off_image_url = source.off_image_url;
@@ -693,19 +711,23 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         return { response: { moved: moves.length }, touched: { products: moves.map((m) => m.id) } };
       }
       case 'put_away': {
-        keys(payload, ['entries', 'items', 'marks']);
-        const items = (payload.items as unknown[] | undefined) ?? [];
-        const marks = (payload.marks as unknown[] | undefined) ?? [];
+        keys(payload, ['entries', 'items', 'marks', 'unchecked_items', 'unchecked_marks']);
+        const list = (field: string) => {
+          const value = payload[field] ?? [];
+          if (!Array.isArray(value) || value.length > 200)
+            throw refusal('22023', 'invalid_payload');
+          return [...new Set(value as string[])];
+        };
+        const itemIds = list('items');
+        const markIds = list('marks');
+        const keepItems = list('unchecked_items');
+        const keepMarks = list('unchecked_marks');
         if (
-          !Array.isArray(items) ||
-          !Array.isArray(marks) ||
-          items.length > 200 ||
-          marks.length > 200
+          itemIds.some((id) => keepItems.includes(id)) ||
+          markIds.some((id) => keepMarks.includes(id))
         )
           throw refusal('22023', 'invalid_payload');
-        const itemIds = [...new Set(items as string[])];
-        const markIds = [...new Set(marks as string[])];
-        if (itemIds.some((id) => !snapshot.shopping.some((i) => i.id === id)))
+        if ([...itemIds, ...keepItems].some((id) => !snapshot.shopping.some((i) => i.id === id)))
           throw refusal('P0002', 'shopping_not_found');
         const moves = entries(payload.entries ?? [], 'quantity', true).sort((a, b) =>
           a.id.localeCompare(b.id),
@@ -713,13 +735,57 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
         for (const move of moves) moveStock(product(move.id), move.delta);
         snapshot.shopping = snapshot.shopping.filter((i) => !itemIds.includes(i.id));
         snapshot.marks = snapshot.marks.filter((m) => !markIds.includes(m.product_id));
+        // « Pas trouvé »: the line stays, unchecked; an empty mark is not kept.
+        for (const item of snapshot.shopping)
+          if (keepItems.includes(item.id) && item.checked)
+            Object.assign(item, { checked: false, version: item.version + 1, updated_at: now() });
+        for (const m of snapshot.marks)
+          if (keepMarks.includes(m.product_id) && m.checked)
+            Object.assign(m, { checked: false, version: m.version + 1, updated_at: now() });
+        snapshot.marks = snapshot.marks.filter(
+          (m) =>
+            !keepMarks.includes(m.product_id) ||
+            m.checked ||
+            m.dismissed ||
+            m.quantity_offset !== 0,
+        );
         return {
           response: { stored: moves.length },
           touched: {
-            products: [...moves.map((m) => m.id), ...markIds],
+            products: [...moves.map((m) => m.id), ...markIds, ...keepMarks],
+            shopping: keepItems,
             removed_shopping: itemIds,
           },
         };
+      }
+      case 'add_barcode': {
+        keys(payload, ['product_id', 'barcode']);
+        const code = typeof payload.barcode === 'string' ? payload.barcode.trim() : '';
+        if (!/^[0-9]{4,32}$/.test(code)) throw refusal('22023', 'invalid_barcode');
+        const p = product(payload.product_id);
+        if (!p.barcode) {
+          if (codeOwner(code)) throw refusal('23505', 'barcode_taken');
+          p.barcode = code;
+        } else addExtra(p, code);
+        p.updated_at = now();
+        return { response: { product_id: p.id }, touched: { products: [p.id] } };
+      }
+      case 'remove_barcode': {
+        keys(payload, ['product_id', 'barcode']);
+        const p = product(payload.product_id);
+        const extras = p.barcodes ?? [];
+        if (p.barcode === payload.barcode) {
+          const [next, ...rest] = extras;
+          if (p.incomplete_since && !next) throw refusal('23514', 'invalid_field');
+          p.barcode = next ?? null;
+          p.barcodes = rest;
+        } else {
+          if (!extras.includes(payload.barcode as string))
+            throw refusal('P0002', 'barcode_not_found');
+          p.barcodes = extras.filter((code) => code !== payload.barcode);
+        }
+        p.updated_at = now();
+        return { response: { product_id: p.id }, touched: { products: [p.id] } };
       }
       case 'create_category': {
         keys(payload, ['id', 'name', 'icon']);

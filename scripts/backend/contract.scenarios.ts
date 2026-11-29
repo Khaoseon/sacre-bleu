@@ -369,6 +369,17 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
       ['create_incomplete', () => ({ id: c.id('galette'), barcode: '3760123450010', quantity: 1 })],
       ['create_incomplete', () => ({ id: c.id('neuf'), barcode: '8076809513753', quantity: 2 })],
       ['merge_product', () => ({ product_id: c.id('neuf'), into_id: c.id('pomme') })],
+      ['add_barcode', () => ({ product_id: c.id('pomme'), barcode: '5000000000001' })],
+      ['remove_barcode', () => ({ product_id: c.id('pomme'), barcode: '8076809513753' })],
+      ['update_product', () => ({ product_id: c.id('pomme'), minimum: 9, target: 9 })],
+      ['mark_shopping', () => ({ product_id: c.id('pomme'), checked: true })],
+      [
+        'put_away',
+        () => ({
+          entries: [{ product_id: c.id('galette'), quantity: 1 }],
+          unchecked_marks: [c.id('pomme')],
+        }),
+      ],
       [
         'complete_product',
         () => ({ product_id: c.id('galette'), name: 'Galettes', category_id: c.id('bocaux') }),
@@ -486,7 +497,128 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
     });
     expect(merged).toMatchObject({ product_id: c.id('penne'), merged: c.id('neuf'), stock: 3 });
     expect(merged.changes?.removed.products).toEqual([c.id('neuf')]);
-    expect(merged.changes?.products[0]).toMatchObject({ barcode: '8076809513753', quantity: 3 });
+    // Phase 4: the chosen product keeps its code and gains the new one.
+    expect(merged.changes?.products[0]).toMatchObject({
+      barcode: '8076802085738',
+      barcodes: ['8076809513753'],
+      quantity: 3,
+    });
+  },
+
+  async 'several barcodes per product: one code, one product, add and remove'(c) {
+    await c.run('create_product', {
+      id: c.id('penne'),
+      name: 'Penne',
+      barcode: '8076802085738',
+      initial_quantity: 1,
+    });
+    await c.run('create_product', { id: c.id('thon'), name: 'Thon', barcode: '3263850000014' });
+    const added = await c.run('add_barcode', {
+      product_id: c.id('penne'),
+      barcode: '8076809513753',
+    });
+    expect(added.changes?.products[0]).toMatchObject({ barcodes: ['8076809513753'] });
+    const taken = { code: '23505', reason: 'barcode_taken' };
+    expect(await c.refuse('create_product', { name: 'Doublon', barcode: '8076809513753' })).toEqual(
+      taken,
+    );
+    expect(
+      await c.refuse('update_product', { product_id: c.id('thon'), barcode: '8076809513753' }),
+    ).toEqual(taken);
+    expect(await c.refuse('create_incomplete', { barcode: '8076809513753', quantity: 1 })).toEqual(
+      taken,
+    );
+    expect(
+      await c.refuse('add_barcode', { product_id: c.id('thon'), barcode: '8076802085738' }),
+    ).toEqual(taken);
+    expect(
+      await c.refuse('add_barcode', { product_id: c.id('penne'), barcode: '8076802085738' }),
+    ).toEqual(taken);
+    expect(await c.refuse('add_barcode', { product_id: c.id('penne'), barcode: '12' })).toEqual({
+      code: '22023',
+      reason: 'invalid_barcode',
+    });
+    expect(
+      await c.refuse('remove_barcode', { product_id: c.id('thon'), barcode: '8076809513753' }),
+    ).toEqual({ code: 'P0002', reason: 'barcode_not_found' });
+    // Taking an own extra code as main code promotes it.
+    const promoted = await c.run('update_product', {
+      product_id: c.id('penne'),
+      barcode: '8076809513753',
+    });
+    expect(promoted.changes?.products[0]).toMatchObject({ barcode: '8076809513753', barcodes: [] });
+    await c.run('add_barcode', { product_id: c.id('penne'), barcode: '8076802085738' });
+    // Removing the main code promotes the oldest extra code.
+    const removed = await c.run('remove_barcode', {
+      product_id: c.id('penne'),
+      barcode: '8076809513753',
+    });
+    expect(removed.changes?.products[0]).toMatchObject({ barcode: '8076802085738', barcodes: [] });
+    const freed = await c.run('create_incomplete', { barcode: '8076809513753' });
+    expect(
+      await c.refuse('remove_barcode', { product_id: freed.product_id!, barcode: '8076809513753' }),
+    ).toEqual({ code: '23514', reason: 'invalid_field' });
+  },
+
+  async 'put away with « Pas trouvé »: one transaction, the lines not found stay unchecked'(c) {
+    await c.run('create_product', {
+      id: c.id('lait'),
+      name: 'Lait',
+      minimum: 4,
+      target: 6,
+      initial_quantity: 1,
+    });
+    await c.run('create_product', { id: c.id('cafe'), name: 'Café', minimum: 2 });
+    await c.run('create_product', { id: c.id('penne'), name: 'Penne', initial_quantity: 3 });
+    const line = await c.run('add_shopping', { product_id: c.id('penne'), quantity: 2 });
+    const free = await c.run('add_shopping', { name: 'Citrons', quantity: 3 });
+    await c.run('mark_shopping', { product_id: c.id('lait'), checked: true });
+    await c.run('mark_shopping', { product_id: c.id('cafe'), checked: true, quantity: 3 });
+    await c.run('update_shopping', { shopping_id: line.shopping_id, checked: true });
+    await c.run('update_shopping', { shopping_id: free.shopping_id, checked: true });
+    // Checking never moves stock.
+    expect([await c.stock('lait'), await c.stock('cafe'), await c.stock('penne')]).toEqual([
+      1, 0, 3,
+    ]);
+    expect(
+      await c.refuse('put_away', {
+        items: [free.shopping_id],
+        unchecked_items: [free.shopping_id],
+      }),
+    ).toEqual({ code: '22023', reason: 'invalid_payload' });
+    const start = (await c.revision())!;
+    const payload = {
+      entries: [
+        { product_id: c.id('lait'), quantity: 5 },
+        { product_id: c.id('penne'), quantity: 2 },
+      ],
+      items: [line.shopping_id, free.shopping_id],
+      marks: [c.id('lait')],
+      unchecked_marks: [c.id('cafe')],
+    };
+    const put = await c.run('put_away', payload, 'put');
+    expect(put.revision).toBe(start + 1);
+    expect([await c.stock('lait'), await c.stock('penne'), await c.stock('cafe')]).toEqual([
+      6, 5, 0,
+    ]);
+    expect(await c.mark('cafe')).toMatchObject({ checked: false, quantity_offset: 1 });
+    expect(await c.mark('lait')).toBeUndefined();
+    expect((await c.state()).shopping).toEqual([]);
+    expect(await c.run('put_away', payload, 'put')).toEqual(put);
+    expect(await c.stock('lait')).toBe(6);
+    // A refusal writes nothing.
+    const again = await c.run('add_shopping', { name: 'Citrons', quantity: 3 });
+    await c.run('update_shopping', { shopping_id: again.shopping_id, checked: true });
+    await c.run('delete_shopping', { shopping_id: again.shopping_id });
+    const before = await c.revision();
+    expect(
+      await c.refuse('put_away', {
+        entries: [{ product_id: c.id('cafe'), quantity: 3 }],
+        unchecked_items: [again.shopping_id],
+      }),
+    ).toEqual({ code: 'P0002', reason: 'shopping_not_found' });
+    expect(await c.stock('cafe')).toBe(0);
+    expect(await c.revision()).toBe(before);
   },
 
   async 'an expired request is refused, never applied a second time'(c) {

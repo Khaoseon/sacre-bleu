@@ -24,7 +24,11 @@ export interface ReserveSnapshot {
   members: MemberRow[];
   categories: CategoryRow[];
   products: (CatalogRow &
-    Pick<StockRow, 'quantity' | 'minimum' | 'target'> & { stock_version: number })[];
+    Pick<StockRow, 'quantity' | 'minimum' | 'target'> & {
+      stock_version: number;
+      /** Extra barcodes (old and new packaging), oldest first. Absent before phase 4. */
+      barcodes?: string[];
+    })[];
   /** State of automatic lines; the lines themselves are computed (model.shoppingLines). */
   marks: MarkRow[];
   shopping: ShoppingRow[];
@@ -90,10 +94,15 @@ export type ReserveCommand =
       action: 'put_away';
       payload: {
         entries?: { product_id: UUID; quantity: number }[];
+        /** Manual lines and automatic lines (by product) leaving the list. */
         items?: UUID[];
         marks?: UUID[];
+        /** « Pas trouvé »: lines staying in the list, unchecked. */
+        unchecked_items?: UUID[];
+        unchecked_marks?: UUID[];
       };
     }
+  | { action: 'add_barcode' | 'remove_barcode'; payload: { product_id: UUID; barcode: string } }
   | { action: 'create_category'; payload: { id?: UUID; name: string; icon?: string } }
   | {
       action: 'update_category';
