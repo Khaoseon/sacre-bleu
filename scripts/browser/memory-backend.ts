@@ -30,6 +30,7 @@ interface ScanRecord {
   createdProduct?: boolean;
 }
 interface Touched {
+  members?: boolean;
   products?: string[];
   shopping?: string[];
   categories?: string[];
@@ -758,6 +759,17 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
           },
         };
       }
+      case 'set_member_name': {
+        keys(payload, ['name']);
+        if (!('name' in payload) || !(payload.name === null || typeof payload.name === 'string'))
+          throw refusal('22023', 'invalid_payload');
+        const name = (payload.name as string | null)?.trim() || null;
+        if (name && name.length > 40) throw refusal('23514', 'invalid_field');
+        const member = snapshot.members.find((m) => m.user_id === actor);
+        if (!member) throw refusal('42501', 'reserve_forbidden');
+        member.display_name = name;
+        return { response: { user_id: actor }, touched: { members: true } };
+      }
       case 'add_barcode': {
         keys(payload, ['product_id', 'barcode']);
         const code = typeof payload.barcode === 'string' ? payload.barcode.trim() : '';
@@ -885,6 +897,7 @@ export function memoryBackend(initial: ReserveSnapshot, actor = 'tester') {
       products: structuredClone(snapshot.products.filter((p) => products.has(p.id))),
       marks: structuredClone(snapshot.marks.filter((m) => products.has(m.product_id))) as MarkRow[],
       shopping: structuredClone(snapshot.shopping.filter((i) => shopping.has(i.id))),
+      members: touched.members ? structuredClone(snapshot.members) : [],
       categories: structuredClone(
         snapshot.categories
           .filter((c) => categories.has(c.id))

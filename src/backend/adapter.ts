@@ -102,13 +102,24 @@ export class SupabaseBackend implements ReserveBackend {
     if (
       rows.some((value) => {
         const item = object(value);
-        return (
-          typeof item.id !== 'string' || typeof item.name !== 'string' || !bounded(item.quantity)
-        );
+        return typeof item.id !== 'string' || !bounded(item.quantity);
       }) ||
+      row.shopping.some((value) => typeof object(value).name !== 'string') ||
       row.products.some((value) => {
         const item = object(value);
         return (
+          // A product to complete may have no name yet; it then has a code (database check).
+          !(
+            typeof item.name === 'string' ||
+            (item.name === null &&
+              typeof item.incomplete_since === 'string' &&
+              typeof item.barcode === 'string')
+          ) ||
+          !(
+            item.barcodes === undefined ||
+            (Array.isArray(item.barcodes) &&
+              item.barcodes.every((code) => typeof code === 'string' && /^\d{4,32}$/.test(code)))
+          ) ||
           !knownCategory(item.category_id) ||
           !(item.unit === null || units.includes(item.unit as never)) ||
           (item.off_barcode != null &&
@@ -132,7 +143,11 @@ export class SupabaseBackend implements ReserveBackend {
       }) ||
       row.members.some((value) => {
         const item = object(value);
-        return typeof item.user_id !== 'string' || !['owner', 'member'].includes(String(item.role));
+        return (
+          typeof item.user_id !== 'string' ||
+          !['owner', 'member'].includes(String(item.role)) ||
+          !(item.display_name == null || typeof item.display_name === 'string')
+        );
       })
     )
       throw new BackendError(

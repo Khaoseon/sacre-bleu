@@ -370,6 +370,7 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
       ['create_incomplete', () => ({ id: c.id('neuf'), barcode: '8076809513753', quantity: 2 })],
       ['merge_product', () => ({ product_id: c.id('neuf'), into_id: c.id('pomme') })],
       ['add_barcode', () => ({ product_id: c.id('pomme'), barcode: '5000000000001' })],
+      ['set_member_name', () => ({ name: ' Léa ' })],
       ['remove_barcode', () => ({ product_id: c.id('pomme'), barcode: '8076809513753' })],
       ['update_product', () => ({ product_id: c.id('pomme'), minimum: 9, target: 9 })],
       ['mark_shopping', () => ({ product_id: c.id('pomme'), checked: true })],
@@ -619,6 +620,22 @@ export const scenarios: Record<string, (c: Context) => Promise<void>> = {
     ).toEqual({ code: 'P0002', reason: 'shopping_not_found' });
     expect(await c.stock('cafe')).toBe(0);
     expect(await c.revision()).toBe(before);
+  },
+
+  async 'members write their own first name; receipts carry the member rows'(c) {
+    const named = await c.run('set_member_name', { name: '  Léa ' });
+    expect(named.changes?.members?.some((m) => m.display_name === 'Léa')).toBe(true);
+    expect((await c.state()).members.some((m) => m.display_name === 'Léa')).toBe(true);
+    expect(await c.refuse('set_member_name', { name: 'x'.repeat(41) })).toEqual({
+      code: '23514',
+      reason: 'invalid_field',
+    });
+    expect(await c.refuse('set_member_name', {})).toEqual({
+      code: '22023',
+      reason: 'invalid_payload',
+    });
+    const removed = await c.run('set_member_name', { name: ' ' });
+    expect(removed.changes?.members?.every((m) => !m.display_name)).toBe(true);
   },
 
   async 'an expired request is refused, never applied a second time'(c) {

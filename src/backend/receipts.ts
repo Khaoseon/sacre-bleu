@@ -38,6 +38,8 @@ export function applyReceipt(snapshot: ReserveSnapshot, receipt: MutationReceipt
   return {
     ...snapshot,
     reserve: { ...snapshot.reserve, revision: receipt.revision },
+    // Member rows travel all together, only when one changed.
+    members: changes.members?.length ? changes.members : snapshot.members,
     categories: merge(
       snapshot.categories,
       changes.categories!,

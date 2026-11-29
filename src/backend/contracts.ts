@@ -3,8 +3,10 @@ import type { Database, Tables } from './database.generated';
 export type UUID = string;
 export type RequestId = UUID; // Generate once per user intent; reuse for network retries.
 export type ReserveRow = Tables<'reserves'>;
-export type MemberRow = Omit<Tables<'reserve_members'>, 'role'> & {
+export type MemberRow = Omit<Tables<'reserve_members'>, 'role' | 'display_name'> & {
   role: 'owner' | 'member';
+  /** First name chosen by the member (phase 4); absent from older offline snapshots. */
+  display_name?: string | null;
 };
 export type CatalogRow = Omit<Tables<'products'>, 'unit' | 'photo_version' | 'incomplete_since'> & {
   photo_version?: number; // Older servers / offline snapshots omit this additive field.
@@ -103,6 +105,7 @@ export type ReserveCommand =
       };
     }
   | { action: 'add_barcode' | 'remove_barcode'; payload: { product_id: UUID; barcode: string } }
+  | { action: 'set_member_name'; payload: { name: string | null } }
   | { action: 'create_category'; payload: { id?: UUID; name: string; icon?: string } }
   | {
       action: 'update_category';
@@ -148,6 +151,8 @@ export interface ReceiptChanges {
   categories?: CategoryRow[];
   /** For every product in products: its mark, or no entry when it has none any more. */
   marks?: MarkRow[];
+  /** Every member row when an action changed one (set_member_name), none otherwise. */
+  members?: MemberRow[];
   removed: { products: UUID[]; shopping: UUID[]; categories?: UUID[] };
 }
 export interface MutationReceipt {

@@ -158,6 +158,32 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
       admin.query('select private.add_member($1,$2)', [reserveId, owner.email]),
     ).rejects.toMatchObject({ code: '23514' });
     console.log('PASS empty reserve, private reads, SQL-only membership and owner permissions.');
+    // Phase 4: a nameless product to complete, extra codes and member names are readable
+    // through the real adapter (a nameless product used to make the snapshot unreadable).
+    const nameless = crypto.randomUUID();
+    await owner.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'create_incomplete',
+      payload: { id: nameless, barcode: '3270190008217' },
+    });
+    await owner.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'add_barcode',
+      payload: { product_id: nameless, barcode: '3270190008224' },
+    });
+    await member.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'set_member_name',
+      payload: { name: 'Sam' },
+    });
+    const read = await member.backend.getSnapshot(reserveId);
+    expect(read?.products[0]).toMatchObject({
+      id: nameless,
+      name: null,
+      barcodes: ['3270190008224'],
+    });
+    expect(read?.members.find((m) => m.user_id === member.id)?.display_name).toBe('Sam');
+    await owner.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'delete_product',
+      payload: { product_id: nameless },
+    });
     const a = new SharedPantryStore(owner.backend, owner.id, reserveId, journal(), () => true);
     const b = new SharedPantryStore(member.backend, member.id, reserveId, journal(), () => true);
     stores.push(a, b);

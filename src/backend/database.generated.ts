@@ -180,6 +180,7 @@ export type Database = {
       };
       reserve_members: {
         Row: {
+          display_name: string | null;
           joined_at: string;
           reserve_id: string;
           role: string;
@@ -187,12 +188,14 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          display_name?: string | null;
           joined_at?: string;
           reserve_id: string;
           role: string;
           user_id: string;
         };
         Update: {
+          display_name?: string | null;
           joined_at?: string;
           reserve_id?: string;
           role?: string;
