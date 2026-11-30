@@ -46,7 +46,7 @@ select is(public.get_reserve_snapshot((select (value->>'reserve_id')::uuid from 
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'add_shopping','{"product_id":"00000000-0000-0000-0000-000000000101","quantity":5}');
 insert into fixture values ('scan',public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'scan','{"product_id":"00000000-0000-0000-0000-000000000101","delta":3}'));
 select is((select quantity from public.product_stock),3,'OFF creation still uses the existing scan RPC');
-select is((select quantity from public.shopping_items),2,'Scan still reduces only linked shopping');
+select is((select quantity from public.shopping_items),5,'Scan leaves manual shopping unchanged');
 select public.mutate_reserve(gen_random_uuid(),(select (value->>'reserve_id')::uuid from fixture where key='reserve'),'undo_scan',jsonb_build_object('scan_id',(select value->>'scan_id' from fixture where key='scan'),'expected_version',1));
 select is((select quantity from public.product_stock),0,'Compensation keeps the product at zero');
 select is((select quantity from public.shopping_items),5,'Compensation restores shopping');

@@ -1,4 +1,5 @@
 import { ScanRecognition } from '../model';
+import { diagnostics } from './diagnostics';
 import { readCameraChoice, saveCameraChoice, type CameraChoice } from './preference';
 
 export type CameraStatus = 'idle' | 'starting' | 'running' | 'paused' | 'error';
@@ -66,6 +67,13 @@ export function cameraError(error: unknown): string {
   return 'Caméra indisponible. Réessayez ou saisissez le code.';
 }
 
+/**
+ * The lens chosen automatically by the last camera session of this page (memory only). A
+ * new session (coming back to the scanner) opens it directly instead of opening the
+ * browser's default lens first and switching (about 0.9 s on the Samsung of the recipe).
+ */
+export const automaticLens = { id: '' };
+
 /** Owns every track, including streams arriving after cancellation of a permission prompt. */
 export class CameraSession {
   private generation = 0;
@@ -103,6 +111,7 @@ export class CameraSession {
   }
 
   stop(status: CameraStatus = 'idle') {
+    if (this.stream) diagnostics.record('camera-stop', status);
     this.generation++;
     if (this.timer !== null) this.runtime.cancel(this.timer);
     this.timer = null;
@@ -120,8 +129,23 @@ export class CameraSession {
     this.publish({ status, torch: false, lit: false, error: '' });
   }
 
-  async start() {
+  /**
+   * `automatic`: opened without a tap (opening the scanner, coming back to it). iOS may ask
+   * for the permission again at each launch of the installed app; a refusal then simply
+   * leaves the « Activer la caméra » button, without an alarming message (phase 4).
+   */
+  async start(options: { automatic?: boolean } = {}) {
     if (this.disposed || this.view.status === 'starting' || this.view.status === 'running') return;
+    if (
+      !this.autoChoiceMade &&
+      !this.selectedDeviceId &&
+      automaticLens.id &&
+      !this.runtime.readChoice?.()
+    ) {
+      this.autoChoiceMade = true;
+      this.selectedDeviceId = automaticLens.id;
+      this.automaticDeviceId = automaticLens.id;
+    }
     this.stop();
     if (!this.runtime.secure()) {
       this.publish({
@@ -157,6 +181,7 @@ export class CameraSession {
         this.autoChoiceMade = true;
         this.selectedDeviceId = preferred;
         this.automaticDeviceId = preferred;
+        automaticLens.id = preferred;
         if (track.getSettings?.().deviceId !== preferred) {
           // Close the provisional stream before opening the preferred lens; no decoding yet.
           this.stop();
@@ -202,6 +227,22 @@ export class CameraSession {
       }
       this.decoder = decoder;
       this.publish({ status: 'running', torch: capabilities.torch === true });
+      grantedCamera(true);
+      let settings: Record<string, unknown> = {};
+      try {
+        settings = { ...(track.getSettings?.() ?? {}) };
+        delete settings.deviceId;
+        delete settings.groupId;
+      } catch {
+        /* Optional API. */
+      }
+      diagnostics.camera({
+        label: track.label,
+        settings,
+        capabilities: JSON.parse(JSON.stringify(capabilities)) as Record<string, unknown>,
+        cameras: this.view.cameras.map((camera) => camera.label),
+      });
+      diagnostics.record('camera-running', `${settings.width ?? '?'}×${settings.height ?? '?'}`);
       const tick = () => {
         if (generation !== this.generation || this.disposed) return;
         try {
@@ -213,7 +254,10 @@ export class CameraSession {
           )
             this.recognition.suspend();
           else {
-            const code = this.recognition.observe(decoder.read(this.video), this.runtime.now());
+            const started = this.runtime.now();
+            const read = decoder.read(this.video);
+            diagnostics.decode(this.runtime.now() - started);
+            const code = this.recognition.observe(read, this.runtime.now());
             if (code) this.onCode(code);
           }
           if (generation === this.generation) this.timer = this.runtime.later(tick, 150);
@@ -235,12 +279,19 @@ export class CameraSession {
         // One fallback to the browser's rear camera, never another automatic selection loop.
         this.selectedDeviceId = '';
         this.automaticDeviceId = '';
+        automaticLens.id = '';
         this.stop();
-        await this.start();
+        await this.start(options);
         return;
       }
       this.stop();
-      this.publish({ status: 'error', error: cameraError(error) });
+      const name = (error as { name?: string })?.name ?? 'Error';
+      const refused = name === 'NotAllowedError' || name === 'SecurityError';
+      if (refused) grantedCamera(false);
+      diagnostics.record('camera-error', options.automatic ? `${name} (automatic)` : name);
+      // Not opened by a tap: the next tap asks again; the device no longer opens it alone.
+      if (refused && options.automatic) this.publish({ status: 'idle', error: '' });
+      else this.publish({ status: 'error', error: cameraError(error) });
     }
   }
 
@@ -258,6 +309,7 @@ export class CameraSession {
         }));
       const cameraId = track.getSettings?.().deviceId ?? this.selectedDeviceId;
       this.publish({ cameras, cameraId });
+      knownCameras.list = cameras;
       const saved = this.runtime.readChoice?.();
       const remembered =
         saved &&
@@ -320,14 +372,20 @@ export class CameraSession {
   }
 }
 
-/** Foreground return is explicit: no automatic permission prompt or competing restart. */
+/**
+ * The camera stops in the background and on pagehide. Coming back to the foreground,
+ * `resume` (when given) restarts it: the scanner passes it only once the permission is
+ * known to be granted on this device, so no prompt appears without a gesture.
+ */
 export function bindCameraLifecycle(
   session: CameraSession,
   doc: Document = document,
   win: Window = window,
+  resume?: () => void,
 ) {
   const visibility = () => {
     if (doc.visibilityState !== 'visible') session.stop('paused');
+    else resume?.();
   };
   const hide = () => session.stop('paused');
   doc.addEventListener('visibilitychange', visibility);
@@ -337,4 +395,32 @@ export function bindCameraLifecycle(
     win.removeEventListener('pagehide', hide);
     session.dispose();
   };
+}
+
+/** Lenses seen by the last camera session, for the choice in Settings (memory only). */
+export const knownCameras: { list: CameraView['cameras'] } = { list: [] };
+const GRANTED_KEY = 'app-reserve.camera-granted.v1';
+/** Remembers on this device that the camera opened once (cleared after a refusal). */
+export function grantedCamera(value?: boolean): boolean {
+  try {
+    if (value === true) localStorage.setItem(GRANTED_KEY, '1');
+    if (value === false) localStorage.removeItem(GRANTED_KEY);
+    return localStorage.getItem(GRANTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+/**
+ * Whether the scanner may open the camera without a tap: the Permissions API says granted,
+ * or (Safari, where the query is limited) the camera already opened on this device.
+ */
+export async function cameraAllowed(): Promise<boolean> {
+  try {
+    const status = await navigator.permissions?.query({ name: 'camera' as PermissionName });
+    if (status?.state === 'granted') return true;
+    if (status?.state === 'denied') return false;
+  } catch {
+    /* Not supported for camera: fall back to this device's memory. */
+  }
+  return grantedCamera();
 }

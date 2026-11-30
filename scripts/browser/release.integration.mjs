@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 import jpeg from 'jpeg-js';
 import pg from 'pg';
 
@@ -69,16 +69,7 @@ try {
       p_name: 'Release QA fictive',
     })
   ).reserve_id;
-  const invite = await rpc(clients[0], 'invite_member', {
-    p_request_id: randomUUID(),
-    p_reserve_id: reserve,
-    p_email: users[1].email,
-  });
-  await rpc(clients[1], 'accept_invitation', {
-    p_request_id: randomUUID(),
-    p_invitation_id: invite.invitation_id,
-    p_token: invite.token,
-  });
+  await admin.query('select private.add_member($1,$2)', [reserve, users[1].email]);
   server = spawn(
     process.execPath,
     ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort'],
@@ -96,7 +87,7 @@ try {
     assert(attempt < 70, 'Local server starts');
     await new Promise((r) => setTimeout(r, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const contexts = [],
     pages = [];
   for (const user of users) {
@@ -121,28 +112,40 @@ try {
     await page.locator('input[type=email]').fill(user.email);
     await page.locator('input[type=password]').fill(user.password);
     await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-    await page.getByRole('heading', { name: 'Votre stock.' }).waitFor();
+    // The app opens on the scanner: both phones look at the stock here.
+    await page
+      .locator('.tabbar')
+      .getByRole('button', { name: /^Stock/ })
+      .click();
+    await page.getByRole('heading', { name: 'Stock', exact: true }).waitFor();
   }
   const [page, member] = pages;
-  const stock = page.locator('.page-pane').nth(0);
+  const stock = page.locator('.screen-stock');
   const dialog = page.locator('dialog[open]');
-  const nav = page.locator('.mobile-nav');
-  await stock.getByRole('button', { name: 'Ajouter un produit', exact: true }).first().click();
-  await dialog.locator('[name=name]').fill('Riz QA');
-  await dialog.locator('[name=quantity]').fill('2');
+  const nav = page.locator('.tabbar');
+  // A search without result creates the product (the « + Ajouter » button is gone).
+  await stock.getByRole('textbox', { name: 'Rechercher un produit' }).fill('Riz QA');
+  await stock.getByRole('button', { name: 'Ajouter « Riz QA » au stock' }).click();
+  // Phase 4: a creation sheet (name, category, stock, threshold), then the single product
+  // sheet, where the light photo is taken and saved at once.
+  await dialog.getByRole('heading', { name: 'Nouveau produit' }).waitFor();
+  await dialog.getByRole('button', { name: 'Ajouter un Riz QA', exact: true }).click();
+  assert.equal((await snapshot()).products.length, 0, 'The sheet writes nothing before Create');
+  await dialog.getByRole('button', { name: 'Créer le produit', exact: true }).click();
+  await dialog.getByRole('heading', { name: 'Riz QA', exact: true }).waitFor();
   await dialog
     .locator('input[type=file]')
     .setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo });
-  await dialog.locator('.photo-preview img[src^="data:image/jpeg"]').waitFor();
-  assert.equal((await snapshot()).products.length, 0, 'Preview does not create data');
-  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Retirer la photo', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
-  await stock.locator('.product-row img[src^="blob:"]').waitFor();
+  await stock.getByRole('textbox', { name: 'Rechercher un produit' }).fill('');
+  await stock.locator('.stock-row img[src^="blob:"]').waitFor();
   let data = await snapshot();
   const id = data.products[0].id;
   assert(data.products[0].photo_path);
   const path = data.products[0].photo_path;
-  await member.locator('.product-row img[src^="blob:"]').waitFor();
+  await member.locator('.stock-row img[src^="blob:"]').waitFor();
   // Photo references must not prevent the *inventory* offline cache from advancing.
   assert.equal(
     await page
@@ -150,23 +153,30 @@ try {
       .count(),
     0,
   );
-  await stock.getByRole('button', { name: 'Détails de Riz QA' }).click();
+  await stock.getByRole('button', { name: 'Fiche de Riz QA' }).click();
   await dialog.getByRole('button', { name: 'Ajouter un Riz QA', exact: true }).click();
-  await dialog.locator('.quantity > span').filter({ hasText: '3' }).waitFor();
-  await dialog.getByRole('button', { name: 'Ajouter aux courses', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Modifier le produit', exact: true }).click();
-  await dialog.locator('[name=name]').fill('Riz QA modifié');
+  await dialog.locator('.quantity-value > span').filter({ hasText: '3' }).waitFor();
+  await dialog.getByRole('button', { name: 'Ajouter à la liste', exact: true }).click();
+  await dialog.getByRole('button', { name: /Un de plus dans la liste/ }).waitFor();
+  await dialog.getByRole('textbox', { name: 'Nom', exact: true }).fill('Riz QA modifié');
   await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await dialog.getByRole('heading', { name: 'Riz QA modifié', exact: true }).waitFor();
+  await dialog
+    .getByRole('button', { name: 'Enregistrer', exact: true })
+    .waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   data = await snapshot();
   assert.equal(data.products[0].photo_path, path, 'Metadata preserves photo');
   assert.equal(data.products[0].quantity, 3);
   assert.equal(data.shopping[0].product_id, id);
-  await nav.getByRole('button', { name: /^À acheter/ }).click();
-  await page.locator('.shopping-options summary').click();
-  await page.getByRole('button', { name: 'Ajouter un Riz QA', exact: true }).click();
-  await page.locator('.shopping-options summary').filter({ hasText: '2' }).waitFor();
-  await nav.getByRole('button', { name: 'Stock', exact: true }).click();
+  await nav.getByRole('button', { name: /^Courses/ }).click();
+  await page.getByRole('button', { name: /^Quantité de Riz QA modifié/ }).click();
+  await page
+    .getByRole('button', { name: 'Un Riz QA modifié de plus à acheter', exact: true })
+    .click();
+  await page.locator('.line-qty').filter({ hasText: '×2' }).waitFor();
+  await nav.getByRole('button', { name: /^Stock/ }).click();
   // Small representative set, no screenshot matrix. Check clipping inside panes as well as the document.
   for (const width of [320, 430, 900]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 932 });
@@ -188,7 +198,7 @@ try {
     p_payload: { product_id: id, delta: 9996 },
   });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await stock.locator('.quantity > span').filter({ hasText: '9' }).waitFor();
+  await stock.locator('.quantity > .quantity-value').filter({ hasText: '9' }).waitFor();
   const cached = await page.evaluate(() => {
     const entry = Object.keys(localStorage).find(
       (k) => k.startsWith('app-reserve.private.v1:') && !k.endsWith(':owner'),
@@ -203,9 +213,10 @@ try {
   assert.equal(cached.snapshot.products[0].photo_path, path);
   assert(!JSON.stringify(cached).includes('data:image'), 'No image bytes in offline snapshot');
   await page.reload();
-  await stock.locator('.product-row img[src^="blob:"]').waitFor();
+  await nav.getByRole('button', { name: /^Stock/ }).click();
+  await stock.locator('.stock-row img[src^="blob:"]').waitFor();
   await contexts[0].setOffline(true);
-  await page.getByText('Hors ligne · lecture seule', { exact: true }).waitFor();
+  await page.locator('.pill[data-kind=offline]:visible').waitFor();
   await stock.locator('img[src^="blob:"]').waitFor({ state: 'detached' });
   assert(
     await stock
@@ -213,24 +224,26 @@ try {
       .isDisabled(),
   );
   await contexts[0].setOffline(false);
-  await page.getByText('Synchronisé', { exact: true }).waitFor();
-  await stock.locator('.product-row img[src^="blob:"]').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.pill'));
+  await stock.locator('.stock-row img[src^="blob:"]').waitFor();
   await page.locator('.toast.error').waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   assert(
-    await stock.locator('.quantity > span').evaluate((e) => e.scrollWidth <= e.clientWidth),
+    await stock
+      .locator('.quantity > .quantity-value')
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
     'Enlarged quantity text must not overlap the buttons',
   );
   assert(await stock.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'Large text pane fits');
   const clipped = await stock.locator('.quantity-button').evaluateAll((buttons) =>
     buttons.some((e) => {
       const r = e.getBoundingClientRect(),
-        p = e.closest('.page-pane').getBoundingClientRect();
+        p = e.closest('.screen-stock').getBoundingClientRect();
       return r.left < p.left || r.right > p.right;
     }),
   );
-  mkdirSync('.tmp/phase7c', { recursive: true });
+  mkdirSync('test-results/phase7c', { recursive: true });
   const largeTextStockControl = stock.getByRole('button', {
     name: 'Retirer un Riz QA modifié',
     exact: true,
@@ -239,55 +252,58 @@ try {
   assert(
     await largeTextStockControl.evaluate((e) => {
       const r = e.getBoundingClientRect(),
-        p = e.closest('.page-pane').getBoundingClientRect();
+        p = e.closest('.screen-stock').getBoundingClientRect();
       return (
         r.top >= p.top &&
         r.bottom <= p.bottom &&
-        r.bottom <= document.querySelector('.mobile-nav').getBoundingClientRect().top
+        r.bottom <= document.querySelector('.tabbar').getBoundingClientRect().top
       );
     }),
     'Large text stock controls scroll clear of fixed navigation',
   );
-  await page.screenshot({ path: '.tmp/phase7c/large-text-320.png' });
+  await page.screenshot({ path: 'test-results/phase7c/large-text-320.png' });
   assert(!clipped, 'Large text stock controls remain reachable');
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));
   await page.setViewportSize({ width: 375, height: 812 });
-  mkdirSync('.tmp/phase7c', { recursive: true });
-  await page.screenshot({ path: '.tmp/phase7c/connected-stock-375.png' });
+  mkdirSync('test-results/phase7c', { recursive: true });
+  await page.screenshot({ path: 'test-results/phase7c/connected-stock-375.png' });
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
-  await dialog.getByText('Compte et réserve', { exact: true }).click();
-  await dialog.getByRole('button', { name: 'Exporter la réserve JSON', exact: true }).click();
-  await dialog.getByRole('alert').filter({ hasText: /photo/i }).waitFor();
-  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
-  await stock.getByRole('button', { name: 'Détails de Riz QA modifié' }).click();
-  await dialog.getByRole('button', { name: 'Modifier le produit', exact: true }).click();
+  await page.getByRole('heading', { name: 'Compte et réserve', exact: true }).waitFor();
+  // The export never refuses because of a photo: it says the photos are not included.
+  const exported = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exporter la réserve JSON', exact: true }).click();
+  await exported;
+  await page
+    .getByRole('status')
+    .filter({ hasText: 'Les photos du foyer n’y sont pas incluses.' })
+    .waitFor();
+  await page.getByRole('button', { name: 'Retour', exact: true }).click();
+  await stock.getByRole('button', { name: 'Fiche de Riz QA modifié' }).click();
   await dialog
     .locator('input[type=file]')
     .setInputFiles({ name: 'replacement.jpg', mimeType: 'image/jpeg', buffer: photo });
-  await dialog.locator('.photo-preview img[src^="data:image/jpeg"]').waitFor();
-  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await dialog.waitFor({ state: 'detached' });
+  for (let i = 0; i < 100 && (await snapshot()).products[0].photo_path === path; i++)
+    await page.waitForTimeout(100);
   assert.notEqual(
     (await snapshot()).products[0].photo_path,
     path,
     'Replacement has immutable locator',
   );
-  await stock.getByRole('button', { name: 'Détails de Riz QA modifié' }).click();
-  await dialog.getByRole('button', { name: 'Modifier le produit', exact: true }).click();
   await dialog.getByRole('button', { name: 'Retirer la photo', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await dialog.waitFor({ state: 'detached' });
+  await dialog
+    .getByRole('button', { name: 'Retirer la photo', exact: true })
+    .waitFor({ state: 'detached' });
   assert.equal((await snapshot()).products[0].photo_path, null);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   const download = page.waitForEvent('download');
-  await dialog.getByText('Compte et réserve', { exact: true }).click();
-  await dialog.getByRole('button', { name: 'Exporter la réserve JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Exporter la réserve JSON', exact: true }).click();
   assert((await download).suggestedFilename().endsWith('.json'));
-  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
-  await stock.getByRole('button', { name: 'Détails de Riz QA modifié' }).click();
-  await dialog.getByRole('button', { name: 'Modifier le produit', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await page.getByRole('button', { name: 'Retour', exact: true }).click();
+  await stock.getByRole('button', { name: 'Fiche de Riz QA modifié' }).click();
+  await dialog.getByRole('button', { name: 'Supprimer ce produit', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmer la suppression', exact: true }).click();
   await dialog.waitFor({ state: 'detached' });
   data = await snapshot();
   assert.equal(data.products.length, 0);

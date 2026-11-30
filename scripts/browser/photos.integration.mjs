@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import jpeg from 'jpeg-js';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 const origin = 'http://127.0.0.1:5196';
 const server = spawn(
   process.execPath,
@@ -29,7 +29,7 @@ try {
     if (n > 70 || server.exitCode !== null) throw Error('Photo fixture server unavailable');
     await new Promise((r) => setTimeout(r, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -137,7 +137,7 @@ try {
   await page.locator('button[type=submit]').click();
   const saved = await page.evaluate(() => window.photoSaved);
   const normalized = jpeg.decode(Buffer.from(saved.photoChange.split(',')[1], 'base64'));
-  assert.equal(Math.max(normalized.width, normalized.height), 1024);
+  assert.equal(Math.max(normalized.width, normalized.height), 800);
   assert.equal(saved.privatePhotoPath, 'r/p/photo.jpg');
   assert(saved.external.imageUrl, 'OFF provenance survives personal override');
   await page.getByText('Editor fixture', { exact: true }).click();
@@ -149,11 +149,6 @@ try {
   );
   await page.locator('button[type=submit]').click();
   assert.equal((await page.evaluate(() => window.photoSaved)).photoChange, null);
-  assert.equal(
-    await page.evaluate(() => localStorage.getItem('app-reserve.local.v1')),
-    null,
-    'No photograph persisted to demo storage',
-  );
   assert.deepEqual(errors, []);
   console.log(
     'Photo browser: real resize, HEIC recovery, bilingual editor, OFF retention, offline/logout URL revocation and late-response isolation passed.',

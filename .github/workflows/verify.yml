@@ -2,7 +2,7 @@ name: Vérifications avant fusion
 
 on:
   pull_request:
-    branches: [main, release/v1.1]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,9 +14,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Application et PWA
+    name: Application et navigateurs
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      VITE_SUPABASE_URL: https://aaaaaaaaaaaaaaaaaaaa.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -28,33 +31,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
-      - run: npm run typecheck:7a
       - run: npm run format:check
-      - run: npm run notices:check
-      - run: npm run build
-      - run: npm run build:7a
       - run: npm run build:cloud
-        env:
-          VITE_SUPABASE_URL: https://aaaaaaaaaaaaaaaaaaaa.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
-      - run: npx playwright install --with-deps chrome
-      - run: npm run test:7a:browser
-      - run: npm run test:ui:browser
-      - run: npm run test:i18n:browser
-      - run: node scripts/browser/shop-scanner.integration.mjs
-      - run: npm run test:polish:browser
-      - run: npm run test:motion:browser
-      - run: npm run test:themes:browser
-      - run: npm run test:off:browser
-      - run: npm run test:pwa:browser
-        env:
-          VITE_SUPABASE_URL: https://aaaaaaaaaaaaaaaaaaaa.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npm run test:e2e -- --harness
 
   backend:
-    name: Restauration, sécurité et hors ligne
+    name: Base locale, API et parcours connectés
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -73,18 +58,14 @@ jobs:
       - run: git diff --exit-code -- src/backend/database.generated.ts
       - run: npm run test:db:concurrency
       - run: npm run test:db:api
-      - name: Private photo processor and authorization (local only)
+      - name: Edge functions (local only)
         run: |
-          npx supabase functions serve product-photo --no-verify-jwt > /tmp/product-photo-edge.log 2>&1 &
-          npm run test:photos:api
-      - run: npm run test:shared
+          npx supabase functions serve --no-verify-jwt > /tmp/edge.log 2>&1 &
+          npm run test:edge
       - run: npm run test:backup
       - run: npm run env:local
       - run: npm run build
-      - run: npx playwright install --with-deps chrome
-      - run: npm run test:photos:browser
-      - run: npm run test:release:browser
-      - run: npm run test:phase5:browser
-      - run: npm run test:scanners:browser
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npm run test:e2e -- --stack
       - if: always()
         run: npx supabase stop --no-backup

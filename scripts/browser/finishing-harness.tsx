@@ -8,7 +8,7 @@ import type { ReserveBackend, ReserveSnapshot } from '../../src/backend/contract
 import { useThemePreference } from '../../src/theme';
 import { useLanguage } from '../../src/i18n';
 import { AppUpdateHost } from '../../src/AppUpdates';
-import '../../src/style.css';
+import '../../src/ui/app.css';
 
 // Disposable presentation fixture. No Auth, provider, private data or remote backend.
 const snapshot: ReserveSnapshot = {
@@ -21,6 +21,8 @@ const snapshot: ReserveSnapshot = {
     updated_at: '',
   },
   members: [],
+  categories: [],
+  marks: [],
   products: [],
   shopping: [],
 };
@@ -30,6 +32,7 @@ const unavailable = async (): Promise<never> => {
 };
 const backend: ReserveBackend = {
   getSnapshot: async () => snapshot,
+  getRevision: async () => snapshot.reserve.revision,
   execute: async () => {
     throw new BackendError(
       'Réponse interrompue. Reprenez la demande pour vérifier son résultat sans la doubler.',
@@ -37,10 +40,8 @@ const backend: ReserveBackend = {
     );
   },
   createReserve: unavailable,
-  inviteMember: unavailable,
-  acceptInvitation: unavailable,
 };
-const store = new SharedPantryStore(backend, 'u', 'r', sessionStorage, () => online);
+const store = new SharedPantryStore(backend, 'u', 'r', localStorage, () => online);
 await store.refresh();
 Object.assign(window, {
   finishingFixture: {

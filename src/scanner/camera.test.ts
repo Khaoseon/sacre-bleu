@@ -1,13 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScanRecognition } from '../model';
 import {
+  automaticLens,
   bindCameraLifecycle,
   CameraSession,
+  grantedCamera,
   preferredCamera,
   type CameraRuntime,
   type CameraView,
   type Decoder,
 } from './camera';
+// The automatically chosen lens is remembered per page: each test starts without it.
+beforeEach(() => {
+  automaticLens.id = '';
+});
 
 const code = '4006381333931';
 function deferred<T>() {
@@ -180,6 +186,46 @@ describe('cycle caméra (MediaStream simulé)', () => {
     vi.advanceTimersByTime(450);
     expect(f.onCode).toHaveBeenCalledOnce();
     f.camera.dispose();
+  });
+  it('une nouvelle session ouvre directement l’objectif choisi automatiquement par la précédente', async () => {
+    automaticLens.id = '';
+    const first = fixture();
+    first.devices.mockResolvedValue([
+      { kind: 'videoinput', deviceId: 'rear-2', label: 'camera 2, facing back' },
+      { kind: 'videoinput', deviceId: 'rear-0', label: 'camera 0, facing back' },
+    ]);
+    const preferredTrack = Object.assign(new EventTarget(), {
+      readyState: 'live',
+      stop: vi.fn(),
+      getSettings: () => ({ deviceId: 'rear-0' }),
+    });
+    const preferredStream = {
+      getTracks: () => [preferredTrack],
+      getVideoTracks: () => [preferredTrack],
+    } as unknown as MediaStream;
+    // The browser's default rear lens is another one: the first session switches once.
+    first.track.getSettings.mockReturnValue({ deviceId: 'rear-2' });
+    first.getMedia.mockResolvedValueOnce(first.stream).mockResolvedValue(preferredStream);
+    await first.camera.start();
+    expect(first.getMedia).toHaveBeenCalledTimes(2);
+    expect(automaticLens.id).toBe('rear-0');
+    first.camera.dispose();
+    const second = fixture();
+    second.devices.mockResolvedValue([
+      { kind: 'videoinput', deviceId: 'rear-2', label: 'camera 2, facing back' },
+      { kind: 'videoinput', deviceId: 'rear-0', label: 'camera 0, facing back' },
+    ]);
+    second.getMedia.mockResolvedValue(preferredStream);
+    await second.camera.start();
+    expect(second.getMedia).toHaveBeenCalledTimes(1);
+    expect(second.getMedia).toHaveBeenCalledWith(
+      expect.objectContaining({
+        video: expect.objectContaining({ deviceId: { exact: 'rear-0' } }),
+      }),
+    );
+    expect(second.views.at(-1)).toMatchObject({ status: 'running' });
+    second.camera.dispose();
+    automaticLens.id = '';
   });
   it('ne rouvre pas une caméra déjà sélectionnée par le navigateur et respecte le choix manuel', async () => {
     const f = fixture();
@@ -537,5 +583,37 @@ describe('cycle caméra (MediaStream simulé)', () => {
     expect(f.onCode).toHaveBeenCalledOnce();
     expect(f.views.at(-1)).toMatchObject({ status: 'running', torch: false });
     f.camera.dispose();
+  });
+});
+describe('iOS: a camera refused when opened without a tap (phase 4)', () => {
+  beforeEach(() => {
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+      removeItem: (key: string) => data.delete(key),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  it('an automatic opening refused leaves the button, without an error, and forgets the grant', async () => {
+    const f = fixture();
+    grantedCamera(true);
+    f.getMedia.mockRejectedValueOnce({ name: 'NotAllowedError' });
+    await f.camera.start({ automatic: true });
+    expect(f.views.at(-1)).toMatchObject({ status: 'idle', error: '' });
+    expect(grantedCamera()).toBe(false);
+  });
+  it('a refusal after a tap still says how to allow the camera', async () => {
+    const f = fixture();
+    f.getMedia.mockRejectedValueOnce({ name: 'NotAllowedError' });
+    await f.camera.start();
+    expect(f.views.at(-1)).toMatchObject({ status: 'error' });
+    expect(f.views.at(-1)?.error).toContain('Caméra refusée');
+  });
+  it('an absent camera is reported even when opened automatically', async () => {
+    const f = fixture();
+    f.getMedia.mockRejectedValueOnce({ name: 'NotFoundError' });
+    await f.camera.start({ automatic: true });
+    expect(f.views.at(-1)?.error).toContain('Aucune caméra');
   });
 });

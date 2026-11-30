@@ -22,7 +22,12 @@ function blockedReason(): string | null {
     if (reason) return reason;
   }
   try {
-    if (Object.keys(sessionStorage).some((key) => key.startsWith(PENDING_PREFIX)))
+    // Write intentions are journaled in localStorage; reserve creation in sessionStorage.
+    if (
+      [localStorage, sessionStorage].some((storage) =>
+        Object.keys(storage).some((key) => key.startsWith(PENDING_PREFIX)),
+      )
+    )
       return 'Terminez ou vérifiez la demande en attente avant d’actualiser.';
   } catch {
     return 'Impossible de vérifier les demandes en attente. Réessayez après avoir rouvert l’application.';

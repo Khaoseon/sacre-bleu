@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 const origin = 'http://127.0.0.1:5192';
 const server = spawn(
   process.execPath,
@@ -25,7 +25,7 @@ try {
       throw new Error('Local i18n server failed to start');
     await new Promise((done) => setTimeout(done, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const context = await browser.newContext({
     viewport: { width: 320, height: 844 },
     locale: 'en-GB',
@@ -91,62 +91,72 @@ try {
   await page.getByRole('button', { name: 'Paramètres', exact: true }).click();
   await lang().selectOption('en');
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.reload();
-  await page.getByRole('button', { name: 'Try the demo on this device', exact: true }).click();
-  await page.getByRole('heading', { name: 'Your stock' }).waitFor();
-  const before = await page.evaluate(() => localStorage.getItem('app-reserve.local.v1'));
+  // The signed-in app runs on the in-memory reserve fixture (same origin, same preferences).
+  await page.goto(origin + '/scripts/browser/polish-harness.html');
+  // The app opens on the scanner; Stock holds the settings button.
+  const nav = page.getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ });
+  await nav.getByRole('button', { name: /^Stock/ }).click();
+  await page.getByRole('heading', { name: 'Stock', exact: true }).waitFor();
+  const before = await page.evaluate(() => JSON.stringify(window.fixture.state()));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await lang().selectOption('fr');
-  await page.getByRole('heading', { name: 'Préférences', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Réglages', exact: true }).waitFor();
   await fits();
   await lang().selectOption('en');
-  await page.getByRole('heading', { name: 'Preferences', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await fits();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('button', { name: 'Add a product', exact: true }).click();
-  await page.getByLabel('Product name', { exact: true }).fill(' ');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByText('Give the product a name.', { exact: true }).last().waitFor();
-  // Optional fields are intentionally collapsed in the V1.1 progressive editor.
-  await page.getByText('Product information', { exact: true }).click();
-  await page.locator('[name="brand"]').fill('Ma marque');
-  await page.locator('[name="category"]').selectOption('Légumineuses');
-  await page.locator('[name="unit"]').selectOption('pièce');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  // A search without result offers to create the product; the sheet keeps its draft
+  // across a language switch, and closing it writes nothing (phase 4: no Save before Create).
+  await page.getByRole('textbox', { name: 'Search for a product' }).fill('Zzz');
+  await page.getByRole('button', { name: 'Add “Zzz” to the stock' }).click();
+  const sheet = page.locator('dialog[open]');
+  await sheet.getByRole('heading', { name: 'New product' }).waitFor();
+  await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill(' ');
+  assert(await sheet.getByRole('button', { name: 'Create the product' }).isDisabled());
+  await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Zzz maison');
+  await sheet.getByRole('button', { name: 'Pulses', exact: true }).click();
   await page.evaluate(async () => {
     const i18n = await import('/src/i18n/index.ts');
     i18n.chooseLanguage('fr');
   });
-  await page.getByText('Donnez un nom au produit.', { exact: true }).last().waitFor();
-  assert.equal(await page.locator('[name="brand"]').inputValue(), 'Ma marque');
-  assert.equal(await page.locator('[name="category"]').inputValue(), 'Légumineuses');
-  assert.equal(await page.locator('[name="unit"]').inputValue(), 'pièce');
+  await sheet.getByRole('heading', { name: 'Nouveau produit' }).waitFor();
+  assert.equal(
+    await sheet.getByRole('textbox', { name: 'Nom', exact: true }).inputValue(),
+    'Zzz maison',
+  );
+  assert.equal(
+    await sheet
+      .getByRole('button', { name: 'Légumineuses', exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
   await fits();
   await page.getByRole('button', { name: 'Fermer', exact: true }).click();
-  // Switching language must retain the dirty draft until an explicit discard.
-  await page.getByRole('button', { name: 'Abandonner les modifications' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  await page.getByRole('textbox', { name: 'Rechercher un produit' }).fill('');
   assert.equal(
-    await page.evaluate(() => localStorage.getItem('app-reserve.local.v1')),
+    await page.evaluate(() => JSON.stringify(window.fixture.state())),
     before,
     'Language changes never mutate inventory',
   );
-  const nav = page.getByRole('navigation', { name: 'Navigation mobile' });
-  await nav.getByRole('button', { name: 'À acheter' }).click();
-  await page.getByLabel('Rechercher ou ajouter un article').fill('Ma saisie en cours');
+  await nav.getByRole('button', { name: /^Courses/ }).click();
+  await page.getByLabel('Ajouter un article', { exact: true }).fill('Ma saisie en cours');
+  await nav.getByRole('button', { name: /^Stock/ }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await lang().selectOption('en');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  assert.equal(await page.getByLabel('Search or add an item').inputValue(), 'Ma saisie en cours');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await nav.getByRole('button', { name: /^Shopping/ }).click();
+  assert.equal(
+    await page.getByLabel('Add an item', { exact: true }).inputValue(),
+    'Ma saisie en cours',
+  );
   await fits();
-  await page
-    .getByRole('navigation', { name: 'Mobile navigation' })
-    .getByRole('button', { name: 'Scanner' })
-    .click();
+  await nav.getByRole('button', { name: 'Scanner' }).click();
   await page.getByRole('button', { name: 'Enable camera' }).waitFor();
+  await page.getByRole('button', { name: 'Remove', exact: true }).waitFor();
   await fits();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await fits();
-  await page.getByText('Demo data', { exact: true }).click();
-  await page.getByRole('button', { name: 'Exit demo', exact: true }).click();
+  await page.goto(origin);
   await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem('app-reserve.language.v1')), 'en');
   await page.reload();
@@ -174,7 +184,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log(
-    'FR/EN unauthenticated/demo, immediate switching, focus/form/category preservation, validation, reload, storage failure, 320px layouts and zero external requests: passed.',
+    'FR/EN unauthenticated/signed-in fixture, immediate switching, focus/form/category preservation, validation, reload, storage failure, 320px layouts and zero external requests: passed.',
   );
 } finally {
   await browser?.close();

@@ -16,7 +16,7 @@ export function backendEnvironmentError(
 ): string | null {
   const url = env.VITE_SUPABASE_URL;
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  if (!url && !key && mode !== 'cloud') return null; // Demonstration without a backend.
+  if (!url && !key && mode !== 'cloud') return null; // Unconfigured local build: the sign-in screen reports it.
   if (!url || !key) return 'URL Supabase et clé publique requises ensemble.';
   let parsed: URL;
   try {
@@ -26,7 +26,19 @@ export function backendEnvironmentError(
   }
   if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/')
     return 'Utilisez uniquement l’origine publique de l’API Supabase.';
-  if (mode === 'cloud') {
+  if (mode === 'phone') {
+    // Phone recipe (docs/refonte/RECETTE.md): the local stack proxied by phone:serve on the
+    // PC's private address, same origin over HTTPS. Never a hosted project.
+    const ip = parsed.hostname.split('.').map(Number);
+    const privateIp =
+      ip.length === 4 &&
+      ip.every((part) => Number.isInteger(part) && part >= 0 && part <= 255) &&
+      (ip[0] === 10 ||
+        (ip[0] === 172 && ip[1] >= 16 && ip[1] <= 31) ||
+        (ip[0] === 192 && ip[1] === 168));
+    if (parsed.protocol !== 'https:' || parsed.port !== '4443' || !privateIp)
+      return 'Le mode phone exige https://IP_PRIVÉE_DU_PC:4443 (pile locale servie par phone:serve).';
+  } else if (mode === 'cloud') {
     if (
       parsed.protocol !== 'https:' ||
       parsed.port ||

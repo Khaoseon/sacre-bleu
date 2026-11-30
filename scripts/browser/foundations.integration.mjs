@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { launch } from './engine.mjs';
 
 const origin = 'http://127.0.0.1:5192';
 const server = spawn(
@@ -33,16 +33,16 @@ try {
       throw new Error(`Local server did not start: ${serverOutput}`);
     await new Promise((done) => setTimeout(done, 100));
   }
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
   page.on('pageerror', (error) => console.error(error.message));
   await page.route(`${origin}/__foundations`, (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><html lang="fr"><head><link rel="stylesheet" href="/src/style.css"></head>
-      <body><p id="legacy">Sacré bleu</p><div id="legacy-media"></div><section class="sb-foundation sb-surface">
-      <h1 class="sb-title">Épicerie · Œufs</h1><button class="sb-button">Ajouter</button>
-      <button class="sb-button" data-variant="secondary">Fermer</button>
+      body: `<!doctype html><html lang="fr"><head><link rel="stylesheet" href="/src/ui/app.css"></head>
+      <body><section>
+      <h1>Épicerie · Œufs</h1><button class="btn">Ajouter</button>
+      <button class="btn" data-variant="secondary">Fermer</button>
       <div id="media" style="width:120px"></div></section>
       <script type="module">
       import RefreshRuntime from '/@react-refresh';
@@ -54,10 +54,6 @@ try {
       import React from '/node_modules/.vite/deps/react.js';
       import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
       import { ProductMedia } from '/src/ui/ProductMedia.tsx';
-      import { ProductImage } from '/src/components.tsx';
-      ReactDOM.createRoot(document.getElementById('legacy-media')).render(React.createElement(ProductImage, {
-        product: { id: 'fixture', name: 'Produit', quantity: 0, category: 'Autres' }
-      }));
       const root = ReactDOM.createRoot(document.getElementById('media'));
       window.showMedia = (src, alt = '') => root.render(React.createElement(ProductMedia, {
         src, alt, fallback: React.createElement('svg', {'aria-hidden': true, width: 28, height: 28})
@@ -68,61 +64,68 @@ try {
   );
   await page.goto(`${origin}/__foundations`);
   await page.waitForFunction(() => typeof window.showMedia === 'function');
-  const inspect = () =>
-    page.evaluate(() => {
-      const button = document.querySelector('.sb-button');
+  const inspect = async () => {
+    await page.waitForTimeout(80);
+    return page.evaluate(() => {
+      const button = document.querySelector('.btn');
       const styles = getComputedStyle(button);
       return {
         width: button.getBoundingClientRect().width,
         height: button.getBoundingClientRect().height,
         font: styles.fontFamily,
-        legacyFont: getComputedStyle(document.querySelector('#legacy')).fontFamily,
-        brand: styles.backgroundColor,
+        title: getComputedStyle(document.querySelector('h1')).fontFamily,
+        accent: styles.backgroundColor,
         duration: styles.transitionDuration,
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
     });
+  };
   const initial = await inspect();
   assert(initial.width >= 44 && initial.height >= 44);
   assert(initial.font.includes('Manrope'));
-  assert(!initial.legacyFont.includes('Manrope'));
-  assert.equal(initial.brand, 'rgb(35, 63, 140)');
+  assert(initial.title.includes('Fraunces'));
+  assert.equal(initial.accent, 'rgb(163, 69, 42)', 'Terracotta accent');
   assert.equal(initial.overflow, false);
-  const legacyMedia = await page.locator('#legacy-media .product-image').evaluate((el) => ({
-    width: el.getBoundingClientRect().width,
-    height: el.getBoundingClientRect().height,
-    category: el.classList.contains('image-4'),
-  }));
-  assert.deepEqual(legacyMedia, { width: 36, height: 44, category: true });
   await page.evaluate(async () => {
     await Promise.all([
       document.fonts.load('400 16px Manrope', 'Épicerie Œufs'),
       document.fonts.load('600 16px Manrope', 'Ajouter'),
+      document.fonts.load('700 16px Manrope', 'Ajouter'),
       document.fonts.load('400 28px Fraunces', 'Sacré bleu'),
     ]);
     if (![...document.fonts].every((face) => face.status === 'loaded'))
       throw Error('Font load failed');
   });
+  assert.equal(
+    await page.evaluate(() => getComputedStyle(document.querySelector('.btn')).fontWeight),
+    '700',
+    'Buttons use the real Manrope 700',
+  );
+  assert(await page.evaluate(() => document.fonts.check('700 16px Manrope')), 'Manrope 700 loaded');
+  // Only real weights: no synthetic bold.
+  assert.equal(
+    await page.evaluate(() => getComputedStyle(document.body).fontSynthesis || 'none'),
+    'none',
+  );
+  // Colour transitions would show an intermediate value: compare with motion reduced.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  assert((await inspect()).duration.split(', ').every((duration) => duration === '0s'));
-  for (const theme of ['light', 'maison', 'maison-night']) {
-    await page.evaluate((value) => {
-      document.documentElement.dataset.theme = value;
-    }, theme);
-    const themed = await inspect();
-    assert.equal(themed.overflow, false);
-    assert(themed.height >= 44);
-    if (theme !== 'light') assert.notEqual(themed.brand, initial.brand);
-  }
+  await page.evaluate(() => (document.documentElement.dataset.palette = 'bleu'));
+  const bleu = await inspect();
+  assert.equal(bleu.accent, 'rgb(27, 90, 150)', 'Bleu accent ' + bleu.accent);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  assert.equal((await inspect()).accent, 'rgb(140, 188, 239)', 'Bleu dark accent');
+  await page.evaluate(() => delete document.documentElement.dataset.palette);
+  assert.equal((await inspect()).accent, 'rgb(233, 139, 103)', 'Terracotta dark accent');
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  assert((await inspect()).duration.split(', ').every((duration) => parseFloat(duration) <= 0.001));
   await page.keyboard.press('Tab');
   assert.equal(
     await page
-      .locator('.sb-button')
+      .locator('.btn')
       .first()
       .evaluate((el) => getComputedStyle(el).outlineStyle),
     'solid',
   );
-
   // Missing, broken, new and retried sources share the same frame, without stale error state.
   assert.equal(await page.locator('#media img').count(), 0);
   await page.route(`${origin}/fixture.svg`, (route) =>
@@ -156,7 +159,7 @@ try {
   await show('/broken.svg');
   await page.waitForFunction(() => document.querySelector('#media img')?.naturalWidth === 50);
   console.log(
-    'Foundations: themes, fonts, touch/focus, reduced motion and media fallbacks passed.',
+    'Foundations: tokens of both palettes in light and dark, real font weights, 44 px target, focus, reduced motion and media fallbacks passed.',
   );
 } finally {
   await browser?.close();

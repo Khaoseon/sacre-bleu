@@ -1,13 +1,9 @@
 import type { Client } from './client';
+import { SESSION_REQUIRED } from './sessionFetch';
 import type { Database, Json } from './database.generated';
-import type {
-  InvitationReceipt,
-  MutationReceipt,
-  ReserveBackend,
-  ReserveSnapshot,
-} from './contracts';
+import type { MutationReceipt, ReserveBackend, ReserveSnapshot } from './contracts';
 import { backendError, BackendError } from './errors';
-import { categories, units } from '../model';
+import { units } from '../model';
 import { imageUrl, isLookupBarcode } from '../productInfo';
 import { photoDraft, clearPhotoDrafts } from '../photos';
 
@@ -15,6 +11,12 @@ function object(value: Json): Record<string, Json | undefined> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new BackendError('Réponse serveur illisible.', 'uncertain');
   return value;
+}
+function base64(bytes: Uint8Array) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
 }
 function membership(value: Json) {
   const row = object(value);
@@ -30,16 +32,15 @@ export class SupabaseBackend implements ReserveBackend {
     write = true,
   ): Promise<Json> {
     try {
-      const signal = AbortSignal.timeout(10000);
-      const { data: sessionData, error: sessionError } = await this.client.auth.getSession();
-      if (signal.aborted || sessionError || !sessionData.session)
+      const { data, error, status } = await this.client
+        .rpc(name, args as never)
+        .abortSignal(AbortSignal.timeout(10000));
+      // Stopped before sending by the client's fetch: nothing reached the server.
+      if (error?.message.startsWith(`${SESSION_REQUIRED}:`))
         throw new BackendError(
           'Reconnexion au compte en cours. La copie reste en lecture seule.',
           'unavailable',
         );
-      const { data, error, status } = await this.client
-        .rpc(name, args as never)
-        .abortSignal(signal);
       if (error) throw backendError(error, write && (status === 0 || status >= 500));
       return data;
     } catch (error) {
@@ -61,41 +62,6 @@ export class SupabaseBackend implements ReserveBackend {
   async createReserve(requestId: string, name: string) {
     return membership(await this.rpc('create_reserve', { p_request_id: requestId, p_name: name }));
   }
-  async inviteMember(
-    requestId: string,
-    reserveId: string,
-    email: string,
-  ): Promise<InvitationReceipt> {
-    const row = object(
-      await this.rpc('invite_member', {
-        p_request_id: requestId,
-        p_reserve_id: reserveId,
-        p_email: email,
-      }),
-    );
-    if (
-      typeof row.invitation_id !== 'string' ||
-      typeof row.reserve_id !== 'string' ||
-      typeof row.expires_at !== 'string' ||
-      !(row.token === null || typeof row.token === 'string')
-    )
-      throw new BackendError('Réponse d’invitation illisible.', 'uncertain');
-    return {
-      invitation_id: row.invitation_id,
-      reserve_id: row.reserve_id,
-      expires_at: row.expires_at,
-      token: row.token,
-    };
-  }
-  async acceptInvitation(requestId: string, invitationId: string, token: string) {
-    return membership(
-      await this.rpc('accept_invitation', {
-        p_request_id: requestId,
-        p_invitation_id: invitationId,
-        p_token: token,
-      }),
-    );
-  }
   async getSnapshot(reserveId: string): Promise<ReserveSnapshot | null> {
     const data = await this.rpc('get_reserve_snapshot', { p_reserve_id: reserveId }, false);
     if (data === null) return null;
@@ -106,23 +72,55 @@ export class SupabaseBackend implements ReserveBackend {
       typeof reserve.revision !== 'number' ||
       !Array.isArray(row.products) ||
       !Array.isArray(row.shopping) ||
-      !Array.isArray(row.members)
+      !Array.isArray(row.members) ||
+      !Array.isArray(row.categories) ||
+      !Array.isArray(row.marks)
     )
       throw new BackendError('Réserve illisible. Actualisez pour réessayer.', 'unavailable');
+    const categoryIds = new Set<string>();
+    for (const value of row.categories) {
+      const c = object(value);
+      if (
+        typeof c.id !== 'string' ||
+        typeof c.icon !== 'string' ||
+        !Number.isSafeInteger(c.sort_order) ||
+        !(c.key === null || typeof c.key === 'string') ||
+        !(c.name === null || typeof c.name === 'string') ||
+        (c.key === null && c.name === null)
+      )
+        throw new BackendError(
+          'Contenu de la réserve illisible. Actualisez pour réessayer.',
+          'unavailable',
+        );
+      categoryIds.add(c.id);
+    }
+    const knownCategory = (value: Json | undefined) =>
+      value === null || (typeof value === 'string' && categoryIds.has(value));
     const rows = [...row.products, ...row.shopping];
     const bounded = (value: Json | undefined) =>
       typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 9999;
     if (
       rows.some((value) => {
         const item = object(value);
-        return (
-          typeof item.id !== 'string' || typeof item.name !== 'string' || !bounded(item.quantity)
-        );
+        return typeof item.id !== 'string' || !bounded(item.quantity);
       }) ||
+      row.shopping.some((value) => typeof object(value).name !== 'string') ||
       row.products.some((value) => {
         const item = object(value);
         return (
-          !(item.category === null || categories.includes(item.category as never)) ||
+          // A product to complete may have no name yet; it then has a code (database check).
+          !(
+            typeof item.name === 'string' ||
+            (item.name === null &&
+              typeof item.incomplete_since === 'string' &&
+              typeof item.barcode === 'string')
+          ) ||
+          !(
+            item.barcodes === undefined ||
+            (Array.isArray(item.barcodes) &&
+              item.barcodes.every((code) => typeof code === 'string' && /^\d{4,32}$/.test(code)))
+          ) ||
+          !knownCategory(item.category_id) ||
           !(item.unit === null || units.includes(item.unit as never)) ||
           (item.off_barcode != null &&
             (typeof item.off_barcode !== 'string' || !isLookupBarcode(item.off_barcode))) ||
@@ -130,10 +128,26 @@ export class SupabaseBackend implements ReserveBackend {
             (imageUrl(item.off_image_url) !== item.off_image_url || !item.off_barcode))
         );
       }) ||
-      row.shopping.some((value) => typeof object(value).checked !== 'boolean') ||
+      row.shopping.some((value) => {
+        const item = object(value);
+        return typeof item.checked !== 'boolean' || !knownCategory(item.category_id ?? null);
+      }) ||
+      row.marks.some((value) => {
+        const mark = object(value);
+        return (
+          typeof mark.product_id !== 'string' ||
+          typeof mark.checked !== 'boolean' ||
+          typeof mark.dismissed !== 'boolean' ||
+          !Number.isSafeInteger(mark.quantity_offset)
+        );
+      }) ||
       row.members.some((value) => {
         const item = object(value);
-        return typeof item.user_id !== 'string' || !['owner', 'member'].includes(String(item.role));
+        return (
+          typeof item.user_id !== 'string' ||
+          !['owner', 'member'].includes(String(item.role)) ||
+          !(item.display_name == null || typeof item.display_name === 'string')
+        );
       })
     )
       throw new BackendError(
@@ -141,6 +155,13 @@ export class SupabaseBackend implements ReserveBackend {
         'unavailable',
       );
     return data as unknown as ReserveSnapshot;
+  }
+  async getRevision(reserveId: string): Promise<number | null> {
+    const data = await this.rpc('get_reserve_revision', { p_reserve_id: reserveId }, false);
+    if (data === null) return null;
+    if (typeof data !== 'number' || !Number.isSafeInteger(data) || data < 0)
+      throw new BackendError('Réponse serveur illisible.', 'unavailable');
+    return data;
   }
   async execute(
     requestId: string,
@@ -153,57 +174,30 @@ export class SupabaseBackend implements ReserveBackend {
       const bytes = command.payload.hash
         ? photoDraft(session.user.id, reserveId, command.payload.hash)
         : undefined;
-      const body = bytes ? new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }) : undefined;
-      // Once dispatched, retries resolve/fence this UUID without re-uploading.
-      // This also keeps recovery independent of the decoder's hourly budget.
+      // Bytes leave tab memory once: a retry sends the digest alone, which the server
+      // answers with the original receipt or fences as aborted.
       clearPhotoDrafts(session.user.id, reserveId);
-      try {
-        const response = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/product-photo`,
-          {
-            method: 'POST',
-            cache: 'no-store',
-            redirect: 'error',
-            signal: AbortSignal.timeout(10000),
-            headers: {
-              Authorization: `Bearer ${session.access_token}`,
-              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-              'Content-Type': 'image/jpeg',
-              'X-Photo-Intent': JSON.stringify({
-                request_id: requestId,
-                reserve_id: reserveId,
-                ...command.payload,
-              }),
-            },
-            body,
-          },
-        );
-        const data = await response.json();
-        if (!response.ok) throw backendError(data, response.status >= 500);
-        if (data.aborted)
-          throw new BackendError('Photo non enregistrée. Sélectionnez-la à nouveau.', 'rejected');
-        if (!Number.isSafeInteger(data.revision))
-          throw new BackendError('Résultat à vérifier par une reprise.', 'uncertain');
-        clearPhotoDrafts(session.user.id, reserveId);
-        return data as MutationReceipt;
-      } catch (error) {
-        throw backendError(error, true);
-      }
+      const row = object(
+        await this.rpc('mutate_reserve', {
+          p_request_id: requestId,
+          p_reserve_id: reserveId,
+          p_action: 'photo',
+          p_payload: { ...command.payload, ...(bytes ? { data: base64(bytes) } : {}) },
+        }),
+      );
+      if (row.aborted)
+        throw new BackendError('Photo non enregistrée. Sélectionnez-la à nouveau.', 'rejected');
+      if (typeof row.revision !== 'number')
+        throw new BackendError('Résultat à vérifier par une reprise.', 'uncertain');
+      return row as unknown as MutationReceipt;
     }
     const row = object(
-      command.action === 'restore'
-        ? await this.rpc('restore_reserve', {
-            p_request_id: requestId,
-            p_reserve_id: reserveId,
-            p_expected_revision: command.payload.expected_revision,
-            p_backup: JSON.parse(JSON.stringify(command.payload.backup)) as Json,
-          })
-        : await this.rpc('mutate_reserve', {
-            p_request_id: requestId,
-            p_reserve_id: reserveId,
-            p_action: command.action,
-            p_payload: command.payload,
-          }),
+      await this.rpc('mutate_reserve', {
+        p_request_id: requestId,
+        p_reserve_id: reserveId,
+        p_action: command.action,
+        p_payload: command.payload,
+      }),
     );
     if (typeof row.revision !== 'number')
       throw new BackendError('Résultat à vérifier par une reprise.', 'uncertain');

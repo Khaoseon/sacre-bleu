@@ -20,11 +20,11 @@ it('does not announce guaranteed availability when another device may have consu
   expect(render({ reason: 'unknown', until: 0 })).toContain('délai vérifié à la recherche');
   expect(render({ reason: 'cooldown', until: Date.now() - 1 })).toContain('aucun délai connu');
 });
-it('distinguishes upstream, auth and network states and leaves demo disabled', () => {
+it('distinguishes upstream, auth and network states and reports an unconfigured provider', () => {
   expect(render({ reason: 'rate-limit', until: Date.now() + 17000 })).toContain(
     'Open Food Facts temporairement limité',
   );
   expect(render({ reason: 'auth', until: 0 })).toContain('connexion à vérifier');
   expect(render({ reason: 'network', until: 0 })).toContain('Dernière recherche OFF indisponible');
-  expect(renderToStaticMarkup(<LookupIndicator />)).toContain('désactivé dans la démonstration');
+  expect(renderToStaticMarkup(<LookupIndicator />)).toContain('recherche non configurée');
 });

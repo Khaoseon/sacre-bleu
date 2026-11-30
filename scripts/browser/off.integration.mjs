@@ -2,10 +2,11 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
+import { launch } from './engine.mjs';
 const require = createRequire(
   process.env.PLAYWRIGHT_PACKAGE ? resolve(process.env.PLAYWRIGHT_PACKAGE) : import.meta.url,
 );
-const { chromium } = require('playwright');
+
 const server = spawn(
   process.execPath,
   [
@@ -27,7 +28,7 @@ try {
     if (i > 50 || server.exitCode !== null) throw new Error('Local test server did not start');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -36,72 +37,55 @@ try {
   );
   try {
     await page.goto('http://127.0.0.1:5188/scripts/browser/off-harness.html');
-    await page.getByRole('button', { name: 'Scanner', exact: true }).click();
-    const scan = async (code) => {
-      if (!(await page.locator('.manual-code').evaluate((el) => el.open)))
-        await page.locator('.manual-code summary').click();
-      await page.locator('#barcode').fill(code);
+    const state = () => page.evaluate(() => window.fixture.state());
+    const toast = page.getByTestId('scan-toast');
+    const type = async (code) => {
+      await page.getByRole('button', { name: 'Saisir un code', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Code-barres' }).fill(code);
       await page.getByRole('button', { name: 'Valider', exact: true }).click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
     };
-    const state = () =>
-      page.evaluate(() => JSON.parse(localStorage.getItem('app-reserve.local.v1')));
-    await scan('4006381333931');
-    await page.waitForFunction(
-      () => JSON.parse(localStorage.getItem('app-reserve.local.v1')).products[0].quantity === 3,
-    );
-    assert.equal((await state()).shopping[0].quantity, 4);
-    assert.equal(await page.evaluate(() => window.calls.length), 0);
-    await page.getByRole('button', { name: 'Annuler la dernière opération', exact: true }).click();
-    assert.equal((await state()).products[0].quantity, 2);
-    assert.equal((await state()).shopping[0].quantity, 5);
-    await scan('3017620422003');
-    await page.getByRole('status').filter({ hasText: 'Recherche du produit…' }).waitFor();
+    // A known code never asks Open Food Facts.
+    await type('4006381333931');
+    await toast.getByText('Ajouté · stock 3').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.calls), []);
+    // An unknown code asks OFF; the session goes on while it answers.
+    await type('3017620422003');
+    await toast.getByText('Recherche sur Open Food Facts…').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.calls), ['3017620422003']);
+    await type('4006381333931');
+    await toast.getByText('Ajouté · stock 4').waitFor();
     await page.evaluate(() => window.finishLookup());
-    await page.locator('input[name="name"]').waitFor();
-    // V1.1 progressively discloses the prefilled OFF metadata before editing it.
-    await page.getByText('Informations produit', { exact: true }).click();
-    assert.equal(await page.locator('input[name="name"]').inputValue(), 'Nom proposé');
-    assert.equal(await page.locator('input[name="brand"]').inputValue(), 'Marque proposée');
-    assert.equal(await page.locator('input[name="size"]').inputValue(), '750');
-    assert.equal(await page.locator('input[name="quantity"]').inputValue(), '1');
-    await page.locator('input[name="name"]').fill('Nom corrigé');
-    await page.locator('input[name="brand"]').fill('Ma marque');
-    await page.locator('input[name="size"]').fill('500');
-    await page.locator('input[name="quantity"]').fill('3');
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-    await page.waitForFunction(
-      () => JSON.parse(localStorage.getItem('app-reserve.local.v1')).products.length === 2,
+    await page.waitForFunction(() =>
+      window.fixture.state().products.some((p) => p.barcode === '3017620422003'),
     );
-    let saved = (await state()).products.find((p) => p.barcode === '3017620422003');
-    assert.equal(saved.name, 'Nom corrigé');
-    assert.equal(saved.brand, 'Ma marque');
-    assert.equal(saved.size, 500);
-    assert.equal(saved.quantity, 3);
-    assert.equal(saved.external.barcode, '3017620422003');
-    await page.getByRole('button', { name: 'Scanner à nouveau', exact: true }).click();
-    await page.waitForFunction(
-      () =>
-        JSON.parse(localStorage.getItem('app-reserve.local.v1')).products.find(
-          (p) => p.barcode === '3017620422003',
-        ).quantity === 4,
-    );
-    assert.equal(await page.evaluate(() => window.calls.length), 1);
-    await scan('00001234');
-    await page.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await page.evaluate(() => window.finishLookup());
-    await page.locator('dialog[open]').waitFor({ state: 'detached' });
-    assert.equal(await page.locator('dialog').count(), 0);
-    await scan('00005678');
+    const named = (await state()).products.find((p) => p.barcode === '3017620422003');
+    assert.equal(named.name, 'Nom proposé');
+    assert.equal(named.brand, 'Marque proposée');
+    assert.equal(named.size, 750);
+    assert.equal(named.quantity, 1);
+    assert(named.incompleteSince);
+    assert.match(named.external.imageUrl, /images\.openfoodfacts\.org/);
+    // Missing from OFF: created without a name, the sheet asks OFF again and allows typing.
+    await type('3270190008217');
     await page.evaluate(() => window.finishLookup('missing'));
-    await page.locator('input[name="name"]').waitFor();
-    assert.equal(await page.locator('input[name="name"]').inputValue(), '');
-    await page.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await page.locator('dialog[open]').waitFor({ state: 'detached' });
-    await scan('00009876');
-    await page.getByRole('button', { name: 'Saisir manuellement', exact: true }).click();
-    await page.locator('input[name="name"]').fill('Saisie pendant panne');
-    await page.evaluate(() => window.finishLookup());
-    assert.equal(await page.locator('input[name="name"]').inputValue(), 'Saisie pendant panne');
+    await page.waitForFunction(() =>
+      window.fixture.state().products.some((p) => p.barcode === '3270190008217'),
+    );
+    assert.equal((await state()).products.find((p) => p.barcode === '3270190008217').name, '');
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: /^Stock/ })
+      .click();
+    await page.locator('.incomplete-item').filter({ hasText: '3270190008217' }).click();
+    await page.waitForFunction(() => window.calls.length === 3);
+    await page.evaluate(() => window.finishLookup('missing'));
+    await page.getByText('Produit absent d’Open Food Facts. Donnez-lui un nom.').waitFor();
+    await page.getByRole('textbox', { name: 'Nom' }).fill('Saisie pendant panne');
+    assert.equal(
+      await page.getByRole('textbox', { name: 'Nom' }).inputValue(),
+      'Saisie pendant panne',
+    );
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,
@@ -114,7 +98,7 @@ try {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS browser: catalogue priority; linked shopping and undo; editable OFF prefill; next scan without OFF; late response ignored; missing/manual fallback; 390/320px.',
+      'PASS browser: catalogue codes never reach OFF; an unknown code is named from OFF while the session goes on; missing codes created without name, asked again in the completion sheet; 390/320px.',
     );
   } finally {
     await browser.close();

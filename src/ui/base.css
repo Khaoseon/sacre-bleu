@@ -1,0 +1,513 @@
+/* Base components on the tokens: reset, type, buttons, fields, sheets, toasts, steppers. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--text-md) / var(--leading) var(--font-body);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overflow-wrap: anywhere;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+h1 {
+  font-size: var(--text-title);
+}
+h2 {
+  font-size: var(--text-xl);
+}
+h3 {
+  font-size: var(--text-lg);
+}
+p {
+  margin: 0;
+}
+small {
+  font-size: var(--text-sm);
+}
+strong,
+b {
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.muted {
+  color: var(--muted);
+}
+.serif {
+  font-family: var(--font-display);
+}
+
+/* Buttons. .btn is the component; older class names map to its variants. */
+.btn,
+.primary-button,
+.secondary-button,
+.danger-button,
+.sb-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 var(--space-4);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-md);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color var(--sb-motion-press) var(--sb-motion-ease),
+    transform var(--sb-motion-press) var(--sb-motion-ease);
+}
+.btn:active:not(:disabled),
+.primary-button:active:not(:disabled),
+.secondary-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.btn,
+.primary-button,
+.sb-button {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn[data-variant='secondary'],
+.sb-button[data-variant='secondary'],
+.secondary-button {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.btn[data-variant='quiet'] {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.btn[data-variant='danger'],
+.danger-button {
+  background: transparent;
+  color: var(--remove);
+  border-color: var(--remove);
+}
+.danger-button.filled,
+.btn[data-variant='danger-filled'] {
+  background: var(--remove);
+  color: var(--on-remove);
+}
+.btn[data-size='lg'] {
+  min-height: var(--target-lg);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-lg);
+}
+.btn[data-block],
+.btn.block {
+  width: 100%;
+}
+:is(.btn, .primary-button, .secondary-button, .danger-button, .sb-button):disabled {
+  opacity: 0.55;
+}
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.text-button:disabled {
+  color: var(--muted);
+}
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.icon-button:disabled {
+  opacity: 0.5;
+}
+
+/* Fields. Inputs are at least 16 px so iOS never zooms. */
+label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 6px;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+input:not([type='checkbox'], [type='radio'], [type='file']),
+select,
+textarea {
+  width: 100%;
+  min-height: var(--target);
+  padding: 10px 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  min-width: 0;
+  font-size: max(16px, var(--text-md));
+  font-weight: 400;
+}
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+details > summary {
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+.form-error {
+  color: var(--remove);
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.form-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* Cards, chips, badges, tiles. */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: var(--target);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip[aria-pressed='true'],
+.chip.active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--wait);
+  color: var(--on-wait);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.tile,
+.sb-product-media {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--t-none);
+  color: var(--ink);
+}
+.sb-product-media img {
+  width: 100%;
+  height: 100%;
+  /* Packaging photos keep their text: no crop. */
+  object-fit: contain;
+}
+.sb-product-media svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Stepper (Quantity). The confirmed value, the pending delta beside it, never added. */
+.quantity {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+.quantity-button {
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+}
+.quantity-button:disabled {
+  opacity: 0.4;
+}
+.quantity-value {
+  display: grid;
+  min-width: 34px;
+  text-align: center;
+  font-weight: 600;
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.quantity-state {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.quantity[data-pending='uncertain'] .quantity-state,
+.quantity[data-refused] .quantity-state {
+  color: var(--remove);
+}
+
+/* Sheets (Modal). Bottom sheet on phones, centred dialog on wide screens. */
+dialog.modal {
+  width: min(560px, 100vw);
+  max-width: 100vw;
+  max-height: calc(100dvh - 24px);
+  margin: auto auto 0;
+  padding: 0 var(--gutter) calc(var(--space-5) + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (min-width: 640px) {
+  dialog.modal {
+    margin: auto;
+    border-radius: var(--radius-xl);
+    padding-bottom: var(--space-5);
+  }
+}
+dialog.modal::backdrop {
+  background: var(--overlay);
+  opacity: 0;
+  transition: opacity var(--sb-motion-sheet) var(--sb-motion-enter);
+}
+dialog.modal[data-presented]::backdrop {
+  opacity: 1;
+}
+dialog.modal[data-closing]::backdrop {
+  opacity: 0;
+  transition-duration: var(--sb-motion-exit);
+}
+dialog.modal > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--gutter)) var(--space-3);
+  padding: var(--space-4) var(--gutter) var(--space-2);
+  background: var(--bg);
+}
+dialog.modal > header h2 {
+  font-size: var(--text-xl);
+}
+dialog.modal > header h2:focus {
+  outline: none;
+}
+dialog.modal > * + * {
+  margin-top: var(--space-3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modal[open] {
+    animation: sheet-in var(--sb-motion-sheet) var(--sb-motion-enter);
+  }
+  dialog.modal[data-closing] {
+    animation: none;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* Toasts: one zone above the bottom bar (frame.css positions it). */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.toast > span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.toast > span small {
+  color: var(--muted);
+}
+.toast button {
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 var(--space-3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-weight: 600;
+}
+.toast.error {
+  border-color: var(--remove);
+}
+.toast.error > svg {
+  color: var(--remove);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: rise var(--sb-motion-state) var(--sb-motion-enter);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+.spin {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  animation: turn 0.8s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

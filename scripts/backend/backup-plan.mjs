@@ -4,6 +4,18 @@ const lookupBudgetVersion = '20261029000100';
 const scanConflictVersion = '20261029000200';
 const userRestoreVersion = '20261030000100';
 const photoVersion = '20261031000100';
+/** The redesign (refonte) migrations, pushed together on cutover day (docs/refonte/JOUR-J.md). */
+export const refonteVersions = [
+  '20261126000100',
+  '20261126000200',
+  '20261126000300',
+  '20261126000400',
+  '20261126000500',
+  '20261126000600',
+  '20261129000100',
+  '20261129000200',
+  '20261129000300',
+];
 const baselineTables = [
   'auth.users',
   'auth.identities',
@@ -26,11 +38,17 @@ export function backupPlan(
   beforeV1Conflicts = false,
   beforePhase5 = false,
   beforePhotos = false,
+  beforeRefonte = false,
 ) {
   if (
-    [beforePhase4, beforeLookupBudget, beforeV1Conflicts, beforePhase5, beforePhotos].filter(
-      Boolean,
-    ).length > 1
+    [
+      beforePhase4,
+      beforeLookupBudget,
+      beforeV1Conflicts,
+      beforePhase5,
+      beforePhotos,
+      beforeRefonte,
+    ].filter(Boolean).length > 1
   )
     throw new Error('Choisir un seul précontrôle de migration.');
   if (
@@ -53,7 +71,9 @@ export function backupPlan(
     ...(rows.length >= 5 ? [lookupBudgetVersion] : []),
     ...(rows.length >= 6 ? [scanConflictVersion] : []),
     ...(rows.length >= 7 ? [userRestoreVersion] : []),
-    ...(rows.length === 8 ? [photoVersion] : []),
+    ...(rows.length >= 8 ? [photoVersion] : []),
+    // Cutover day: the eight historical migrations applied, the refonte ones pending.
+    ...(rows.length > 8 ? refonteVersions : []),
   ];
   if (
     local.length !== supported.length ||
@@ -115,6 +135,20 @@ export function backupPlan(
       throw new Error(
         'Le précontrôle photo exige sept migrations appliquées et la seule migration photo en attente.',
       );
+  } else if (beforeRefonte) {
+    if (
+      rows.length !== 8 + refonteVersions.length ||
+      applied.length !== 8 ||
+      rows.slice(0, 8).some((r) => r.local !== r.remote) ||
+      rows.slice(8).some((r) => r.remote)
+    )
+      throw new Error(
+        'Le précontrôle de la refonte exige les huit migrations historiques appliquées et uniquement les migrations de la refonte en attente.',
+      );
+  } else if (rows.length > 8) {
+    throw new Error(
+      'Migrations de la refonte présentes : utiliser --before-refonte le jour J, ou étendre l’outil après la bascule.',
+    );
   } else if (applied.length !== rows.length) {
     throw new Error(
       'Migration en attente : utiliser un mode de précontrôle explicite après examen.',
@@ -132,7 +166,9 @@ export function backupPlan(
             ? userRestoreVersion
             : beforePhotos
               ? photoVersion
-              : null,
+              : beforeRefonte
+                ? refonteVersions[0]
+                : null,
     pendingVersions: rows.filter((row) => !row.remote).map((row) => row.local),
     files: names.filter((name) => applied.some((row) => name.startsWith(row.remote + '_'))),
     tables: [

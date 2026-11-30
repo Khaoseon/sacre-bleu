@@ -7,12 +7,14 @@ import type { ReserveBackend } from './backend/contracts';
 import { BackendError } from './backend/errors';
 import { SupabaseBackend } from './backend/adapter';
 import type { Client } from './backend/client';
+import { sessionGuardedFetch } from './backend/sessionFetch';
+import { createClient } from '@supabase/supabase-js';
 
 const id = '00000000-0000-0000-0000-000000000101';
 const item = '00000000-0000-0000-0000-000000000102';
 export const backupFixture = (): UserBackup => ({
   format: 'sacre-bleu',
-  version: 1,
+  version: 2,
   exportedAt: '2026-10-30T10:00:00.000Z',
   products: [
     {
@@ -22,9 +24,10 @@ export const backupFixture = (): UserBackup => ({
       brand: null,
       size: 500,
       unit: 'g',
-      category: 'Féculents',
+      category: 'feculents',
       quantity: 0,
       minimum: 2,
+      target: null,
       off_barcode: null,
       off_image_url: null,
       updatedAt: '2026-10-30T09:00:00.000Z',
@@ -35,8 +38,21 @@ export const backupFixture = (): UserBackup => ({
 const snapshotFixture = (): ReserveSnapshot => ({
   reserve: { id: 'r', name: 'Réserve', owner_id: 'u', revision: 3, created_at: '', updated_at: '' },
   members: [{ reserve_id: 'r', user_id: 'u', role: 'owner', joined_at: '' }],
-  products: backupFixture().products.map((p) => ({
+  categories: [
+    {
+      id: 'c',
+      reserve_id: 'r',
+      key: 'feculents',
+      name: null,
+      icon: 'wheat',
+      sort_order: 0,
+      updated_at: '',
+    },
+  ],
+  marks: [],
+  products: backupFixture().products.map(({ category: _category, ...p }) => ({
     ...p,
+    category_id: 'c',
     reserve_id: 'r',
     photo_path: null,
     updated_at: p.updatedAt,
@@ -44,6 +60,7 @@ const snapshotFixture = (): ReserveSnapshot => ({
   })),
   shopping: backupFixture().shopping.map((s) => ({
     ...s,
+    category_id: null,
     reserve_id: 'r',
     version: 1,
     created_at: '',
@@ -83,7 +100,7 @@ describe('portable user backup', () => {
     [
       'future version',
       (b) => {
-        Object.assign(b, { version: 2 });
+        Object.assign(b, { version: 3 });
       },
     ],
     [
@@ -208,15 +225,17 @@ describe('portable user backup', () => {
     expect(() => parseBackup(' '.repeat(2_000_001))).toThrow();
     expect(() => validateBackup(null)).toThrow();
   });
-  it('refuses an incomplete private photo export', () => {
+  it('exports the inventory even when a product has a household photo', () => {
     const s = snapshotFixture();
     s.products[0].photo_path = 'r/p/a.webp';
-    expect(() => backupSnapshot(s)).toThrow(/photo privée/);
+    const b = backupSnapshot(s);
+    expect(b.products[0].name).toBe(s.products[0].name);
+    expect(JSON.stringify(b)).not.toContain('r/p/a.webp');
   });
 });
 describe('private offline copy', () => {
   it.each(['r/p/private.jpg', 'legacy/photo.webp'])(
-    'keeps current stock offline with opaque photo reference %s without allowing portable export',
+    'keeps current stock offline with opaque photo reference %s, outside the portable export',
     async (path) => {
       const storage = storageFixture();
       const cache = new PrivateReserveCache(storage, 'photos');
@@ -237,7 +256,7 @@ describe('private offline copy', () => {
       expect(offline.getSnapshot().status).toBe('offline');
       expect(offline.getSnapshot().snapshot).toEqual(latest);
       expect(offline.writable).toBe(false);
-      expect(() => backupSnapshot(latest)).toThrow(/photo privée/);
+      expect(JSON.stringify(backupSnapshot(latest))).not.toContain(path);
       const broken = structuredClone(latest);
       broken.shopping[0].product_id = 'missing';
       expect(() => cache.write('u', broken, Date.now())).toThrow();
@@ -250,14 +269,21 @@ describe('private offline copy', () => {
     },
   );
   it('never sends an anonymous RPC when an expired session is temporarily unavailable', async () => {
-    const rpc = vi.fn();
-    const client = {
-      auth: { getSession: async () => ({ data: { session: null }, error: new Error('network') }) },
-      rpc,
-    } as unknown as Client;
-    const backend = new SupabaseBackend(client);
-    await expect(backend.getSnapshot('r')).rejects.toMatchObject({ kind: 'unavailable' });
-    expect(rpc).not.toHaveBeenCalled();
+    // The real SDK without a session: the client's fetch stops the request before sending.
+    for (const key of ['sb_publishable_fixture', 'eyJhbGciOiJIUzI1NiJ9.e30.fixture']) {
+      const network = vi.fn<typeof fetch>().mockResolvedValue(new Response('null'));
+      const client = createClient('http://127.0.0.1:55321', key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: sessionGuardedFetch(key, network) },
+      }) as unknown as Client;
+      const backend = new SupabaseBackend(client);
+      await expect(backend.getSnapshot('r')).rejects.toMatchObject({ kind: 'unavailable' });
+      await expect(backend.getRevision('r')).rejects.toMatchObject({ kind: 'unavailable' });
+      await expect(
+        backend.execute('k', 'r', { action: 'clear_checked', payload: {} }),
+      ).rejects.toMatchObject({ kind: 'unavailable' });
+      expect(network).not.toHaveBeenCalled();
+    }
   });
   it('removes private memory on revoked access even if disk cleanup fails', async () => {
     const storage = storageFixture(),
@@ -351,9 +377,9 @@ describe('private offline copy', () => {
     const store = new SharedPantryStore(backend, 'u', 'r', storage, () => online, 100, cache);
     expect(store.getSnapshot().status).toBe('offline');
     expect(store.getSnapshot().snapshot?.products).toHaveLength(1);
-    expect(await store.restore(backupFixture(), 3)).toBe(false);
+    expect(await store.deleteShopping('item')).toBe(false);
     expect(calls).toBe(0);
-    expect(store.getSnapshot().pending).toBeNull();
+    expect(store.getSnapshot().queue).toEqual([]);
     online = true;
     await store.refresh();
     expect(store.writable).toBe(true);

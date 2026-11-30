@@ -4,13 +4,14 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, stat, mkdir } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
+import { launch } from './engine.mjs';
 
 const require = createRequire(
   process.env.PLAYWRIGHT_PACKAGE ? resolve(process.env.PLAYWRIGHT_PACKAGE) : import.meta.url,
 );
-const { chromium } = require('playwright');
+
 const revisions = ['a'.repeat(40), 'b'.repeat(40)];
-const roots = [resolve('.tmp/update-build-a'), resolve('.tmp/update-build-b')];
+const roots = [resolve('test-results/update-build-a'), resolve('test-results/update-build-b')];
 for (let index = 0; index < roots.length; index++) {
   const child = spawn(
     process.execPath,
@@ -94,7 +95,7 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const origin = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const external = [];
   await context.route('**/*', async (route) => {
@@ -115,8 +116,8 @@ try {
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const banner = page.getByRole('complementary', { name: 'Mise à jour de l’application' });
-  const settings = async (demo = false) => {
-    await page.getByRole('button', { name: demo ? 'Réglages' : 'Paramètres', exact: true }).click();
+  const settings = async () => {
+    await page.getByRole('button', { name: 'Paramètres', exact: true }).click();
     return page.locator('.update-controls');
   };
   let controls = await settings();
@@ -149,33 +150,9 @@ try {
 
   await banner.getByRole('button', { name: 'Plus tard', exact: true }).click();
   assert.equal(await banner.count(), 0);
-  await page.getByRole('button', { name: 'Essayer la démonstration sur cet appareil' }).click();
-  await page
-    .getByRole('button', { name: /^Détails de / })
-    .first()
-    .click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Modifier le produit', exact: true })
-    .click();
-  const editor = page.getByRole('dialog', { name: 'Modifier le produit' });
-  await editor.locator('input[name="name"]').fill('Brouillon fictif à conserver');
-  assert.equal(
-    await editor.locator('input[name="name"]').inputValue(),
-    'Brouillon fictif à conserver',
-  );
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
-  assert.equal(
-    await editor.locator('input[name="name"]').inputValue(),
-    'Brouillon fictif à conserver',
-  );
-  await editor.getByRole('button', { name: 'Fermer', exact: true }).click();
-  // The V1.1 editor requires an explicit decision before losing a dirty draft.
-  await editor.getByRole('button', { name: 'Abandonner les modifications' }).click();
-  controls = await settings(true);
-  await page.getByText('Données de démonstration', { exact: true }).click();
-  await page.getByText(/La recherche Open Food Facts est désactivée/).waitFor();
-  assert.equal(await page.getByText(/Open Food Facts viendra plus tard/).count(), 0);
+  // Signed-in update blockers (editor draft, shopping entry, scanner) need a reachable
+  // backend; this production build has none, so only the sign-in screen is exercised.
+  controls = await settings();
   await controls.getByRole('button', { name: 'Vérifier les mises à jour' }).click();
   await controls.getByText('Nouvelle version disponible.', { exact: true }).waitFor();
 
@@ -197,39 +174,15 @@ try {
   broken = false;
   await page.getByRole('button', { name: 'Fermer', exact: true }).click();
 
-  await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: /^À acheter/ })
-    .click();
-  await page.locator('#shopping-entry').fill('Article fictif non enregistré');
-  await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
-  await banner
-    .getByText('Terminez ou effacez la saisie dans À acheter avant d’actualiser.', { exact: true })
-    .waitFor();
-  assert.equal(await page.locator('#shopping-entry').inputValue(), 'Article fictif non enregistré');
-  await page.locator('#shopping-entry').fill('');
-  await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: 'Scanner', exact: true })
-    .click();
-  await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
-  await banner
-    .getByText('Revenez à Stock ou À acheter avant d’actualiser.', { exact: true })
-    .waitFor();
-  await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: 'Stock', exact: true })
-    .click();
-
   await page.evaluate(() => {
-    sessionStorage.setItem('app-reserve.pending.v1:test-only', 'fictif');
+    localStorage.setItem('app-reserve.pending.v2:test-only', 'fictif');
   });
   await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
   await banner
     .getByText('Terminez ou vérifiez la demande en attente avant d’actualiser.', { exact: true })
     .waitFor();
   await page.evaluate(() => {
-    sessionStorage.removeItem('app-reserve.pending.v1:test-only');
+    localStorage.removeItem('app-reserve.pending.v2:test-only');
   });
   const other = await context.newPage();
   await other.goto(origin);
@@ -252,14 +205,14 @@ try {
     local: { ...localStorage },
     session: { ...sessionStorage },
   }));
-  await mkdir('.tmp', { recursive: true });
+  await mkdir('test-results', { recursive: true });
   for (const width of [320, 390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     assert.ok(await banner.evaluate((element) => element.scrollWidth <= element.clientWidth));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: '.tmp/app-update-banner.png' });
+  await page.screenshot({ path: 'test-results/app-update-banner.png' });
   await banner.getByRole('button', { name: 'Actualiser', exact: true }).click();
   await page.waitForURL(origin + '/');
   await page.getByRole('button', { name: 'Se connecter', exact: true }).waitFor();

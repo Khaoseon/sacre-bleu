@@ -1,6 +1,9 @@
 node_modules/
 dist/
 dist-cloud/
+dist-phone/
+# Phone recipe: local CA, server certificate and accounts (never committed).
+.phone/
 backups/
 *.dump
 *.backup
@@ -37,3 +40,4 @@ Thumbs.db
 .agents/
 **/supabase/.temp/
 **/supabase/.branches/
+test-results/

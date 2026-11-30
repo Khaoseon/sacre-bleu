@@ -46,148 +46,121 @@ try {
       });
     return route.continue();
   });
-  await page.goto(origin + '/scripts/browser/core-mobile-harness.html');
-  const nav = page.locator('.mobile-nav');
-  const shopping = page.locator('.page-pane').nth(2);
-  const scanner = page.locator('.page-pane').nth(1);
-  const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('app-reserve.local.v1')));
+  await page.goto(origin + '/scripts/browser/core-mobile-harness.html?page=courses');
+  const nav = page.getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ });
+  const shopping = page.locator('.screen-courses');
+  const state = () => page.evaluate(() => window.fixture.state());
   const fits = async () =>
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const row = (name) =>
+  const line = (name, nth = 0) =>
     shopping
-      .locator('.shopping-row')
-      .filter({ has: page.locator('.shopping-item-name strong', { hasText: name }) });
-  await nav.getByRole('button', { name: 'À acheter' }).click();
-  const entry = shopping.getByRole('textbox', { name: 'Rechercher ou ajouter un article' });
+      .locator('.line')
+      .filter({ has: page.locator('.line-text strong', { hasText: name }) })
+      .nth(nth);
+  const settled = () =>
+    page.waitForFunction(() => !document.querySelector('.screen-courses [aria-busy="true"]'));
+  const entry = shopping.getByRole('textbox', { name: 'Ajouter un article' });
+  // One field: catalogue suggestions first (linked line), accumulation on the same line.
   await entry.fill('barilla');
-  await shopping.getByRole('button', { name: /Penne rigate.*Associer ce produit/ }).click();
+  await shopping.locator('.suggestion').filter({ hasText: 'Penne rigate' }).click();
+  await page.waitForFunction(() =>
+    window.fixture.state().shopping.some((i) => i.productId === 'pates'),
+  );
+  assert.equal(await entry.inputValue(), '', 'The field empties after a confirmed addition');
   await entry.fill('8076802085738');
-  await shopping.getByRole('button', { name: /Penne rigate.*Ajouter un exemplaire/ }).click();
+  await shopping.locator('.suggestion').filter({ hasText: 'déjà dans la liste · +1' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.find((i) => i.productId === 'pates')?.quantity === 2,
+  );
   assert.equal((await state()).shopping.filter((i) => i.productId === 'pates').length, 1);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'pates').quantity, 2);
+  // The same words as a free item stay a separate, free line.
   await entry.fill('Penne rigate');
-  await shopping.getByRole('button', { name: 'Ajouter comme article libre', exact: true }).click();
-  assert.equal((await state()).shopping.filter((i) => i.name === 'Penne rigate').length, 2);
-  const linked = shopping
-    .locator('.shopping-row')
-    .filter({ has: page.getByText('Barilla · 500 g', { exact: true }) });
-  await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
+  await shopping.locator('.suggestion.free').click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.filter((i) => i.name === 'Penne rigate').length === 2,
+  );
+  // Checking never changes quantities; the editor changes them.
+  await line('Penne rigate').getByRole('checkbox', { name: 'Cocher Penne rigate' }).click();
+  await settled();
   assert.equal((await state()).shopping.find((i) => i.productId === 'pates').quantity, 2);
-  await linked.getByRole('checkbox', { name: 'Décocher Penne rigate', exact: true }).click();
-  await linked.locator('summary').click();
-  await linked.getByRole('button', { name: 'Ajouter un Penne rigate', exact: true }).click();
-  assert.equal((await state()).shopping.find((i) => i.productId === 'pates').quantity, 3);
-  await linked.getByRole('button', { name: 'Retirer un Penne rigate', exact: true }).click();
-  // Persistence failure must not check a row or erase the input draft.
-  await page.evaluate(() => {
-    const original = Storage.prototype.setItem;
-    window.restoreStorage = () => (Storage.prototype.setItem = original);
-    Storage.prototype.setItem = function (k, v) {
-      if (k === 'app-reserve.local.v1') throw Error('test write failure');
-      return original.call(this, k, v);
-    };
-  });
-  await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
+  await line('Penne rigate').getByRole('checkbox', { name: 'Décocher Penne rigate' }).click();
+  await settled();
+  const linked = shopping.locator('.line').filter({ hasText: 'Barilla · 500 g' });
+  await linked.getByRole('button', { name: /^Quantité de Penne rigate/ }).click();
+  await shopping.getByRole('button', { name: 'Un Penne rigate de plus à acheter' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.find((i) => i.productId === 'pates')?.quantity === 3,
+  );
+  await settled();
+  await shopping.getByRole('button', { name: 'Un Penne rigate de moins à acheter' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.find((i) => i.productId === 'pates')?.quantity === 2,
+  );
+  await linked.getByRole('button', { name: /^Quantité de Penne rigate/ }).click();
+  // A refused write never checks a row nor erases the draft.
+  await page.evaluate(() => window.fixture.fail('rejected'));
+  await linked.getByRole('checkbox').click();
+  await page.locator('.toast.error').waitFor();
   assert.equal((await state()).shopping.find((i) => i.productId === 'pates').checked, false);
+  assert.equal(await linked.getByRole('checkbox').getAttribute('aria-checked'), 'false');
   await entry.fill('Échec conservé');
-  await shopping.getByRole('button', { name: 'Ajouter comme article libre', exact: true }).click();
+  await shopping.locator('.suggestion.free').click();
+  await page.locator('.toast.error').waitFor();
   assert.equal(await entry.inputValue(), 'Échec conservé');
-  await page.evaluate(() => window.restoreStorage());
+  await page.evaluate(() => window.fixture.fail('none'));
   await entry.fill('');
-  await linked.getByRole('checkbox', { name: 'Cocher Penne rigate', exact: true }).click();
-  await shopping.getByRole('button', { name: /Effacer les articles cochés/ }).click();
-  assert.equal((await state()).shopping.filter((i) => i.productId === 'pates').length, 0);
-  await row('Éponges').locator('summary').click();
-  await row('Éponges').getByRole('button', { name: 'Supprimer Éponges des courses' }).click();
-  await shopping.getByRole('button', { name: 'À réapprovisionner', exact: true }).click();
-  const dialog = page.locator('dialog[open]');
-  assert(
-    await dialog
-      .getByText('Aucune quantité suggérée sans minimum défini.', { exact: true })
-      .isVisible(),
+  // « Retirer les articles cochés » lives in the screen menu; the stock never moves.
+  const stockBefore = (await state()).products.map((p) => p.quantity);
+  await linked.getByRole('checkbox').click();
+  await settled();
+  await shopping.getByRole('button', { name: 'Options de la liste' }).click();
+  await page
+    .locator('dialog[open]')
+    .getByRole('button', { name: /Retirer les articles cochés sans les ranger \(1\)/ })
+    .click();
+  await page.waitForFunction(
+    () => !window.fixture.state().shopping.some((i) => i.productId === 'pates'),
   );
-  const rice = dialog.locator('.replenishment-row').filter({ hasText: 'Riz basmati' });
-  await rice.getByRole('button', { name: 'Ajouter 1', exact: true }).click();
-  assert(await rice.getByRole('button', { name: 'Déjà dans les courses' }).isDisabled());
-  assert.equal((await state()).shopping.filter((i) => i.productId === 'riz').length, 1);
-  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
-  await dialog.waitFor({ state: 'detached' });
-  await fits();
-  await entry.fill('Coca-Cola');
-  await shopping.getByRole('button', { name: /Coca-Cola Original.*Associer ce produit/ }).click();
-  await nav.getByRole('button', { name: 'Scanner', exact: true }).click();
-  await scanner.getByRole('button', { name: 'Activer la caméra', exact: true }).click();
-  await page.waitForFunction(() => window.fixtureReads > 0);
-  await page.evaluate(() => {
-    window.keptVideo = document.querySelector('video');
-    window.keptTrack = window.keptVideo.srcObject.getVideoTracks()[0];
-    window.fixtureBarcode = '8076802085738';
-  });
-  await scanner.locator('.last-product h2').getByText('Penne rigate', { exact: true }).waitFor();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 4);
-  await scanner.getByRole('button', { name: 'Augmenter la quantité du dernier scan' }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 5);
+  assert.deepEqual(
+    (await state()).products.map((p) => p.quantity),
+    stockBefore,
+  );
+  // A free line is deleted; an automatic line is ignored until restocked, then re-added.
+  await line('Éponges')
+    .getByRole('button', { name: /^Quantité de Éponges/ })
+    .click();
+  await shopping.locator('.line-editor').getByRole('button', { name: 'Supprimer' }).click();
+  await page.waitForFunction(
+    () => !window.fixture.state().shopping.some((i) => i.name === 'Éponges'),
+  );
   assert.equal(
-    await scanner.locator('.sr-only[role=status]').textContent(),
-    'Penne rigate · +1 · emballage ajouté · 4 en stock',
+    (await state()).shopping.filter((i) => i.productId === 'riz' && i.automatic).length,
+    1,
   );
-  await scanner.getByRole('button', { name: 'Annuler la dernière opération' }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 3);
-  await scanner.getByRole('button', { name: 'Scanner à nouveau', exact: true }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 4);
-  assert(
-    await page.evaluate(
-      () =>
-        document.querySelector('video') === window.keptVideo &&
-        window.keptTrack.readyState === 'live',
-    ),
+  await line('Riz basmati')
+    .getByRole('button', { name: /^Quantité de Riz basmati/ })
+    .click();
+  await shopping
+    .locator('.line-editor')
+    .getByRole('button', { name: 'Ignorer jusqu’au réassort' })
+    .click();
+  await page.waitForFunction(
+    () => !window.fixture.state().shopping.some((i) => i.productId === 'riz'),
   );
-  // Continue resumes recognition without treating a held code as withdrawal.
-  await scanner.getByRole('button', { name: 'Continuer à scanner' }).click();
-  const reads = await page.evaluate(() => window.fixtureReads);
-  await page.waitForFunction((n) => window.fixtureReads > n + 6, reads);
-  assert.equal((await state()).products.find((p) => p.id === 'pates').quantity, 4);
-  await page.evaluate(() => (window.fixtureBarcode = '5449000000996'));
-  await scanner
-    .locator('.last-product h2')
-    .getByText('Coca-Cola Original', { exact: true })
-    .waitFor();
-  assert.equal((await state()).products.find((p) => p.id === 'off-cola').quantity, 3);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').quantity, 0);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, true);
+  await entry.fill('riz');
+  await shopping.locator('.suggestion').filter({ hasText: 'sous le seuil' }).click();
+  await page.waitForFunction(
+    () => window.fixture.state().shopping.filter((i) => i.productId === 'riz').length === 1,
+  );
   await fits();
-  // Ready/confirmed/repeat/manual remain reachable above the bottom navigation.
-  const manual = await scanner.locator('.manual-code summary').boundingBox();
-  const bottom = await nav.boundingBox();
-  assert(
-    manual.y + manual.height <= bottom.y,
-    `Manual entry below navigation: ${JSON.stringify({ manual, bottom })}`,
-  );
-  await scanner.getByRole('button', { name: 'Retirer', exact: true }).click();
-  await scanner.getByRole('button', { name: 'Scanner à nouveau', exact: true }).click();
-  assert.equal((await state()).products.find((p) => p.id === 'off-cola').quantity, 2);
-  assert.equal((await state()).shopping.find((i) => i.productId === 'off-cola').checked, true);
-  assert.equal(await scanner.locator('.scan-correction > strong').textContent(), '−1');
-  await scanner.locator('.manual-code summary').click();
-  await scanner.locator('#barcode').fill('1234567890128');
-  await scanner.getByRole('button', { name: 'Valider', exact: true }).click();
-  await dialog.locator('[name=name]').fill('Inconnu retrait');
-  await dialog.locator('[name=quantity]').fill('2');
-  await dialog.getByRole('button', { name: 'Créer sans retrait', exact: true }).click();
-  assert.equal((await state()).products.find((p) => p.name === 'Inconnu retrait').quantity, 2);
-  assert.equal(await scanner.locator('.scan-correction').count(), 0);
-  await nav.getByRole('button', { name: 'Stock', exact: true }).click();
-  assert.equal(await page.evaluate(() => window.keptTrack.readyState), 'ended');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const theme of ['light', 'maison', 'maison-night']) {
-    await page.evaluate((value) => (document.documentElement.dataset.theme = value), theme);
-    await nav.getByRole('button', { name: 'À acheter' }).click();
-    await fits();
-  }
+  // The shopping draft survives a language switch made in Settings (EN labels after).
+  await entry.fill('draft');
+  await nav.getByRole('button', { name: /^Stock/ }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('combobox', { name: 'Langue' }).selectOption('en');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await shopping.getByRole('textbox', { name: 'Search or add an item' }).fill('draft');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await nav.getByRole('button', { name: /^Shopping/ }).click();
+  assert.equal(await shopping.getByRole('textbox', { name: 'Add an item' }).inputValue(), 'draft');
   await fits();
   // Permission failures retain manual entry and never create a stock movement.
   const denied = await browser.newPage({ viewport: { width: 320, height: 568 } });
@@ -200,18 +173,22 @@ try {
     };
   });
   await denied.goto(origin + '/scripts/browser/core-mobile-harness.html');
-  await denied.locator('.mobile-nav').getByRole('button', { name: 'Scanner', exact: true }).click();
-  await denied.getByRole('button', { name: 'Activer la caméra', exact: true }).click();
+  // With Chrome's fake permission UI the scanner may try the camera by itself: an automatic
+  // refusal leaves the button without an error; a tap then explains how to allow it.
+  const start = denied.getByRole('button', { name: /^(Activer|Reprendre) la caméra$/ });
+  await start.waitFor();
+  if (!(await denied.locator('.cam-error').count())) await start.click();
   await denied
-    .locator('.camera-error')
+    .locator('.cam-error')
     .getByText(/Caméra refusée/)
     .waitFor();
-  await denied.locator('.manual-code summary').click();
-  assert(await denied.locator('#barcode').isVisible());
+  await denied.getByRole('button', { name: 'Saisir un code', exact: true }).click();
+  assert(await denied.getByRole('textbox', { name: 'Code-barres' }).isVisible());
+  assert.equal(await denied.evaluate(() => window.fixture.requests.length), 0);
   await denied.close();
   assert.deepEqual(errors, []);
   console.log(
-    'PASS shopping/scanner: explicit links and free text, accumulation, check/quantities/delete/clear, failed persistence, replenishment, real camera lifecycle with synthetic decoder, held/continue/repeat, absolute correction/undo, linked-shopping reduction, explicit Remove and unknown fallback, 320px controls, EN/themes/reduced motion. No physical optics or hosted services.',
+    'PASS shopping: one field with catalogue links and free text, accumulation, check/quantities/delete/ignore and re-add, menu clear without stock change, refused writes keep the row and the draft, 320 px, draft kept across a language switch; camera refusal keeps manual entry without any write.',
   );
 } finally {
   await browser?.close();

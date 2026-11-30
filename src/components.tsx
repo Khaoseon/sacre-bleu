@@ -2,8 +2,9 @@ import type { DisplayMessage } from './i18n';
 import { ProductMedia } from './ui/ProductMedia';
 import { usePrivatePhoto } from './ui/PrivatePhotos';
 import { preparePhoto } from './photos';
+import type { StockPending } from './backend/store';
 import { animateMotion, dismissModal } from './ui/motion';
-import { t, message, label, locale, number, packages } from './i18n';
+import { t, message, label, locale, number, packages, categoryLabel } from './i18n';
 
 import {
   useEffect,
@@ -15,31 +16,40 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Apple,
+  Bath,
   Bean,
+  CakeSlice,
   Check,
+  ChefHat,
+  Coffee,
+  Cookie,
+  Croissant,
+  CupSoda,
   Fish,
   Leaf,
+  Milk,
   Minus,
   Package,
+  PawPrint,
   Plus,
+  Popcorn,
+  Snowflake,
   Soup,
+  SprayCan,
   Trash2,
   Wheat,
+  Wine,
   X,
+  type LucideIcon,
 } from 'lucide-react';
-import {
-  categories,
-  id,
-  MAX_QUANTITY,
-  units,
-  type Category,
-  type Product,
-  type Unit,
-} from './model';
+import { id, MAX_QUANTITY, units, type Category, type Product, type Unit } from './model';
 import { imageUrl, sourceUrl, type LookupResult, type ProductSuggestion } from './productInfo';
 
 export type Editor = {
   product?: Product;
+  /** A new product from a search without result. */
+  name?: string;
   barcode?: string;
   fromScan?: boolean;
   mode?: 1 | -1;
@@ -49,13 +59,31 @@ export type Editor = {
 };
 export const packageLabel = (p: Product) =>
   p.size ? `${p.size.toLocaleString(locale())} ${p.unit ? label(p.unit) : ''}` : '';
-const productIcons = {
-  Féculents: Wheat,
-  Conserves: Soup,
-  Légumineuses: Bean,
-  Épicerie: Leaf,
-  Autres: Package,
+/** Category icons by stored icon name; an unknown name falls back to a package. */
+const categoryIcons: Record<string, LucideIcon> = {
+  apple: Apple,
+  bath: Bath,
+  bean: Bean,
+  'cake-slice': CakeSlice,
+  'chef-hat': ChefHat,
+  coffee: Coffee,
+  cookie: Cookie,
+  croissant: Croissant,
+  'cup-soda': CupSoda,
+  fish: Fish,
+  leaf: Leaf,
+  milk: Milk,
+  package: Package,
+  'paw-print': PawPrint,
+  popcorn: Popcorn,
+  snowflake: Snowflake,
+  soup: Soup,
+  'spray-can': SprayCan,
+  wheat: Wheat,
+  wine: Wine,
 };
+export const categoryIcon = (category?: Category) =>
+  (category && categoryIcons[category.icon]) || Package;
 export function ProductImage({
   product,
   describe = false,
@@ -64,7 +92,7 @@ export function ProductImage({
   describe?: boolean;
 }) {
   const personal = usePrivatePhoto(product.id, product.privatePhotoPath);
-  const Icon = product.id === 'thon' ? Fish : productIcons[product.category ?? 'Autres'];
+  const Icon = categoryIcon(product.category);
   const src = product.photo ?? personal.src ?? imageUrl(product.external?.imageUrl);
   return (
     <>
@@ -77,7 +105,7 @@ export function ProductImage({
         }
         src={src}
         alt=""
-        className={`product-image image-${categories.indexOf(product.category ?? 'Autres')}`}
+        className={`product-image image-${product.category ? product.category.sortOrder % 4 : 4}`}
         fallback={<Icon aria-hidden="true" size={28} strokeWidth={1.5} />}
       />
       {describe && product.privatePhotoPath && !personal.src && !product.photo && (
@@ -127,19 +155,38 @@ export function Quantity({
   max = MAX_QUANTITY,
   disabled = false,
   locked = false,
+  pending,
+  refused = false,
   increaseLabel,
   decreaseLabel,
+  onValueClick,
 }: {
   name: string;
+  /** Confirmed quantity only. */
   value: number;
   onChange: (delta: 1 | -1) => void;
+  /** Tapping the number opens « Fixer à N » (stock rows and the product sheet). */
+  onValueClick?: () => void;
   zeroAllowed?: boolean;
   max?: number;
   disabled?: boolean;
   locked?: boolean;
+  /** Unconfirmed movement, shown beside the confirmed value, never added to it. */
+  pending?: StockPending;
+  /** The last movement was refused: the confirmed value stands. */
+  refused?: boolean;
   increaseLabel?: string;
   decreaseLabel?: string;
 }) {
+  const delta = pending?.delta ?? 0;
+  const signed = (delta > 0 ? '+' : '−') + number(Math.abs(delta));
+  const state = delta
+    ? pending?.uncertain
+      ? t('{0} à vérifier', { 0: signed })
+      : t('{0} en attente', { 0: signed })
+    : refused
+      ? t('Refusé')
+      : '';
   const numberRef = useRef<HTMLSpanElement>(null);
   const previous = useRef(value);
   useLayoutEffect(() => {
@@ -157,25 +204,54 @@ export function Quantity({
     return () => animation?.cancel();
   }, [value, disabled]);
   return (
-    <div className="quantity" aria-busy={locked || undefined}>
+    <div
+      className="quantity"
+      aria-busy={locked || delta !== 0 || undefined}
+      data-pending={delta ? (pending?.uncertain ? 'uncertain' : 'waiting') : undefined}
+      data-refused={(!delta && refused) || undefined}
+    >
       <button
         className="quantity-button"
         aria-label={decreaseLabel ?? t('Retirer un {0}', { 0: name })}
-        disabled={disabled || locked || value <= (zeroAllowed ? 0 : 1)}
+        disabled={disabled || locked || value + delta <= (zeroAllowed ? 0 : 1)}
         onClick={() => onChange(-1)}
       >
         <Minus size={17} />
       </button>
-      <span
-        className="quantity-value"
-        aria-label={disabled ? t('Quantité indisponible') : packages(value)}
-      >
-        <span ref={numberRef}>{disabled ? '—' : number(value)}</span>
-      </span>
+      {(() => {
+        const label = disabled
+          ? t('Quantité indisponible')
+          : [packages(value), state].filter(Boolean).join(', ');
+        const content = (
+          <>
+            <span ref={numberRef}>{disabled ? '—' : number(value)}</span>
+            {!disabled && state && (
+              <small className="quantity-state" aria-hidden="true">
+                {delta ? signed : state}
+              </small>
+            )}
+          </>
+        );
+        return onValueClick ? (
+          <button
+            type="button"
+            className="quantity-value"
+            disabled={disabled || locked}
+            aria-label={`${label}. ${t('Fixer la quantité de {0}', { 0: name })}`}
+            onClick={onValueClick}
+          >
+            {content}
+          </button>
+        ) : (
+          <span className="quantity-value" aria-label={label}>
+            {content}
+          </span>
+        );
+      })()}
       <button
         className="quantity-button"
         aria-label={increaseLabel ?? t('Ajouter un {0}', { 0: name })}
-        disabled={disabled || locked || value >= max}
+        disabled={disabled || locked || value + delta >= max}
         onClick={() => onChange(1)}
       >
         <Plus size={17} />
@@ -207,10 +283,8 @@ export function Modal({
       void getComputedStyle(dialog, '::backdrop').opacity;
       dialog.dataset.presented = '';
     });
-    (
-      dialog.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="radio"])') ??
-      dialog.querySelector<HTMLElement>('h2')
-    )?.focus();
+    // Never a field: the keyboard only opens when the user touches one (A-2, SC-3).
+    dialog.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
     const viewport = window.visualViewport;
     const fit = () => {
       dialog.style.maxHeight = `${(viewport?.height ?? window.innerHeight) - 24}px`;
@@ -295,24 +369,29 @@ export function Modal({
 }
 export function ProductForm({
   editor,
+  categories,
   onSave,
   onDelete,
   close,
-  shared = false,
   blocked = false,
   recovery,
 }: {
   editor: Editor;
+  /** The reserve's taxonomy, in display order. */
+  categories: Category[];
   onSave: (p: Product) => boolean | Promise<boolean>;
   onDelete: (p: Product) => void;
   close: () => void;
-  shared?: boolean;
   blocked?: boolean;
   recovery?: ReactNode;
 }) {
   const p = editor.product;
   const proposed = editor.suggestion;
   const defaults = p ?? proposed;
+  // A product keeps its category; an OFF suggestion proposes a default category by key.
+  const defaultCategory = p
+    ? p.category
+    : categories.find((c) => !!proposed?.categoryKey && c.key === proposed.categoryKey);
   const draftId = useRef(p?.id ?? id());
   const [photo, setPhoto] = useState(p?.photo);
   const [photoChange, setPhotoChange] = useState<string | null | undefined>();
@@ -365,11 +444,11 @@ export function ProductForm({
         barcode: String(data.get('barcode')).trim() || undefined,
         size: data.get('size') ? Number(data.get('size')) : undefined,
         unit: String(data.get('unit')) as Unit,
-        category: String(data.get('category') ?? 'Autres') as Category,
+        category: categories.find((c) => c.id === data.get('category')),
         photo,
         privatePhotoPath: p?.privatePhotoPath,
         privatePhotoVersion: p?.privatePhotoVersion,
-        photoChange: shared ? photoChange : undefined,
+        photoChange,
         external,
         quantity: Number(data.get('quantity')),
         minimum: minimum ? Number(data.get('minimum')) : undefined,
@@ -473,10 +552,9 @@ export function ProductForm({
             {t('Nom du produit')}{' '}
             <input
               name="name"
-              autoFocus
               required
               maxLength={120}
-              defaultValue={defaults?.name}
+              defaultValue={defaults?.name ?? editor.name}
               placeholder={t('Ex. Pois chiches')}
             />
           </label>
@@ -513,9 +591,7 @@ export function ProductForm({
               </label>
             )}
           </div>
-          {shared && p && (
-            <small>{t('Modifiez le stock avec les boutons + et − de l’écran Stock.')}</small>
-          )}
+          {p && <small>{t('Modifiez le stock avec les boutons + et − de l’écran Stock.')}</small>}
           <details className="product-metadata">
             <summary>{t('Informations produit')}</summary>
             <div className="field-row">
@@ -530,10 +606,11 @@ export function ProductForm({
               </label>
               <label>
                 {t('Catégorie')}{' '}
-                <select name="category" defaultValue={defaults?.category ?? 'Autres'}>
+                <select name="category" defaultValue={defaultCategory?.id ?? ''}>
+                  <option value="">{t('Sans catégorie')}</option>
                   {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {label(c)}
+                    <option key={c.id} value={c.id}>
+                      {categoryLabel(c)}
                     </option>
                   ))}
                 </select>
@@ -613,13 +690,11 @@ export function ProductForm({
               }}
             />
           </label>
-          {shared && (
-            <small>
-              {t(
-                'Photo privée partagée avec la réserve, en ligne uniquement. Le JSON ne contient pas les photos privées.',
-              )}
-            </small>
-          )}
+          <small>
+            {t(
+              'Photo privée partagée avec la réserve, en ligne uniquement. Le JSON ne contient pas les photos privées.',
+            )}
+          </small>
           {(photo || external?.imageUrl || (p?.privatePhotoPath && photoChange === undefined)) && (
             <div className="photo-preview">
               <ProductImage
@@ -636,9 +711,7 @@ export function ProductForm({
               />
               <button
                 type="button"
-                disabled={
-                  blocked || saving || reading || (shared && !photo && !p?.privatePhotoPath)
-                }
+                disabled={blocked || saving || reading || (!photo && !p?.privatePhotoPath)}
                 className="text-button"
                 onClick={() => {
                   setPhoto(undefined);

@@ -9,7 +9,7 @@ export async function stagePhoto(account: string, reserve: string, dataUrl: stri
   if (!dataUrl.startsWith('data:image/jpeg;base64,'))
     throw new Error('Impossible de lire cette image.');
   const raw = atob(dataUrl.slice('data:image/jpeg;base64,'.length));
-  if (raw.length > 500_000) throw new Error('Impossible de lire cette image.');
+  if (raw.length > 300_000) throw new Error('Impossible de lire cette image.');
   const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
     b.toString(16).padStart(2, '0'),
@@ -27,7 +27,7 @@ export function clearPhotoDrafts(account: string, reserve: string) {
   for (const key of drafts.keys()) if (key.startsWith(scope(account, reserve))) drafts.delete(key);
 }
 
-/** Browser convenience only; the processor independently decodes and re-encodes. */
+/** Resize and re-encode on the phone: the canvas output carries no EXIF/GPS metadata. */
 export async function preparePhoto(file: File): Promise<string> {
   if (
     !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
@@ -41,7 +41,7 @@ export async function preparePhoto(file: File): Promise<string> {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     if (bitmap.width * bitmap.height > 50_000_000)
       throw new Error('Choisissez une photo de moins de 20 Mo et 50 mégapixels.');
-    const ratio = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+    const ratio = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
     canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
@@ -52,7 +52,7 @@ export async function preparePhoto(file: File): Promise<string> {
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.8, 0.65, 0.45]) {
       const data = canvas.toDataURL('image/jpeg', quality);
-      if (data.startsWith('data:image/jpeg;base64,') && atob(data.split(',')[1]).length <= 500000)
+      if (data.startsWith('data:image/jpeg;base64,') && atob(data.split(',')[1]).length <= 300000)
         return data;
     }
     throw new Error();

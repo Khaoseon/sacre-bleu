@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demo } from './demo';
+import { sampleState } from './testing/sampleState';
 import {
   adjustScan,
   changeStock,
@@ -14,7 +14,7 @@ import {
 } from './model';
 
 function fixture(): State {
-  const state = demo();
+  const state = sampleState();
   state.shopping = [
     { id: 'linked', productId: 'thon', name: 'Thon au naturel', quantity: 5, checked: false },
     { id: 'free', name: 'Thon au naturel', quantity: 7, checked: false },

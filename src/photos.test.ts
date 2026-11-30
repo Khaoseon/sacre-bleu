@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import jpeg from 'jpeg-js';
-import { sanitizePhoto } from './photoServer';
 import { preparePhoto, stagePhoto, photoDraft, clearPhotoDrafts } from './photos';
 import { SharedPantryStore } from './backend/store';
 import { BackendError } from './backend/errors';
@@ -15,27 +14,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-it('sends photograph bytes once and resolves the identical intention without re-decoding after network loss', async () => {
-  vi.stubEnv('VITE_SUPABASE_URL', 'http://127.0.0.1:55321');
-  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_fixture');
+it('sends photograph bytes once and resolves the identical intention by its digest after network loss', async () => {
   const hash = await stagePhoto(
     'account',
     'reserve',
     `data:image/jpeg;base64,${Buffer.from(image()).toString('base64')}`,
   );
-  const transport = vi
-    .fn<typeof fetch>()
-    .mockRejectedValueOnce(new Error('network lost'))
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify({ revision: 2, product_id: 'p' }), { status: 200 }),
-    );
-  vi.stubGlobal('fetch', transport);
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  let attempt = 0;
+  const rpc = vi.fn((name: string, args: Record<string, unknown>) => {
+    calls.push({ name, args: structuredClone(args) });
+    const result =
+      attempt++ === 0
+        ? { data: null, error: { message: 'network lost' }, status: 0 }
+        : { data: { revision: 2, product_id: 'p' }, error: null, status: 200 };
+    return { abortSignal: async () => result };
+  });
   const backend = new SupabaseBackend({
     auth: {
       getSession: async () => ({
         data: { session: { access_token: 'fixture-token', user: { id: 'account' } } },
+        error: null,
       }),
     },
+    rpc,
   } as unknown as Client);
   const command = {
     action: 'photo',
@@ -49,37 +51,13 @@ it('sends photograph bytes once and resolves the identical intention without re-
     revision: 2,
     product_id: 'p',
   });
-  expect(transport.mock.calls[0][1]?.body).toBeInstanceOf(Blob);
-  expect(transport.mock.calls[1][1]?.body).toBeUndefined();
-  expect(transport.mock.calls[1][1]?.headers).toEqual(transport.mock.calls[0][1]?.headers);
-});
-it('decodes actual JPEG bytes, strips comments/EXIF and retains bounded pixels', () => {
-  const raw = {
-    width: 2,
-    height: 2,
-    data: new Uint8Array(16).fill(255),
-    comments: ['private GPS text'],
-    exifBuffer: Buffer.from('private GPS'),
-  };
-  const input = jpeg.encode(raw, 80).data;
-  const result = sanitizePhoto(input);
-  expect(result.width).toBe(2);
-  expect(result.height).toBe(2);
-  expect(result.bytes.length).toBeLessThanOrEqual(500000);
-  expect(Buffer.from(result.bytes).includes(Buffer.from('private GPS'))).toBe(false);
-  const decoded = jpeg.decode(result.bytes);
-  expect(decoded.comments ?? []).toHaveLength(0);
-  expect('exifBuffer' in decoded && decoded.exifBuffer).toBeFalsy();
-});
-it('rejects malformed, oversized, non-raster and excessive-dimension server input', () => {
-  for (const bytes of [
-    new Uint8Array(),
-    new TextEncoder().encode('<svg onload="evil"/>'),
-    new Uint8Array(500001),
-    new Uint8Array([255, 216, ...new Array(200).fill(0)]),
-    image(1025, 1),
-  ])
-    expect(() => sanitizePhoto(bytes)).toThrow();
+  expect(calls.map((c) => c.name)).toEqual(['mutate_reserve', 'mutate_reserve']);
+  const [first, second] = calls.map((c) => c.args.p_payload as Record<string, unknown>);
+  expect(typeof first.data).toBe('string');
+  expect(Buffer.from(first.data as string, 'base64')).toEqual(Buffer.from(image()));
+  expect(second.data).toBeUndefined();
+  expect(second.hash).toBe(hash);
+  expect(calls[1].args.p_request_id).toBe(calls[0].args.p_request_id);
 });
 it('rejects HEIC/HEIF, wrong types and large input without touching the existing draft', async () => {
   for (const file of [
@@ -124,6 +102,8 @@ it('does not recreate or rescan a product when retrying a refused photo after ea
     },
     products: [],
     members: [],
+    categories: [],
+    marks: [],
     shopping: [],
   };
   let refuse = true;
@@ -144,13 +124,14 @@ it('does not recreate or rescan a product when retrying a refused photo after ea
           brand: null,
           size: null,
           unit: null,
-          category: null,
+          category_id: null,
           photo_path: null,
           off_barcode: null,
           off_image_url: null,
           updated_at: '',
           quantity: 0,
           minimum: null,
+          target: null,
           stock_version: 1,
         });
       return { revision: snapshot.reserve.revision, product_id: 'p' };
@@ -198,6 +179,8 @@ it('journals only the photo intention, preserves its UUID on uncertainty and cle
     },
     products: [],
     members: [],
+    categories: [],
+    marks: [],
     shopping: [],
   };
   const execute = vi

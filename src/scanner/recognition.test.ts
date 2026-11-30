@@ -5,7 +5,7 @@ import {
   ScanRecognition,
   validCameraBarcode,
 } from '../model';
-import { demo } from '../demo';
+import { sampleState } from '../testing/sampleState';
 
 const a = '4006381333931';
 const b = '96385074';
@@ -34,7 +34,7 @@ describe('validation caméra', () => {
     expect(validCameraBarcode(code)).toBe(false);
   });
   it('retrouve UPC-A et EAN-13 équivalents sans réécrire les zéros du catalogue', () => {
-    const product = { ...demo().products[0], barcode: '0036000291452' };
+    const product = { ...sampleState().products[0], barcode: '0036000291452' };
     expect(findProductByBarcode([product], '036000291452')).toBe(product);
     expect(product.barcode).toBe('0036000291452');
     expect(barcodeIdentity('0036000291452')).toBe('0036000291452');
@@ -74,6 +74,19 @@ describe('une présentation = une intention', () => {
     expect(filter.observe(a, 750)).toBeNull();
     for (let time = 900; time <= 1950; time += 150) filter.observe(null, time);
     expect(present(filter, a, 2100).at(-1)).toBe(a);
+  });
+  it('réarme après 1,2 s d’absence même à une image toutes les 300 ms (téléphone lent)', () => {
+    const filter = new ScanRecognition();
+    expect([0, 300, 600].map((t) => filter.observe(a, t)).at(-1)).toBe(a);
+    for (let time = 900; time <= 1950; time += 300) filter.observe(null, time);
+    expect([2100, 2400, 2700].map((t) => filter.observe(a, t)).at(-1)).toBe(a);
+  });
+  it('ne réarme pas un code maintenu malgré deux images manquées', () => {
+    const filter = new ScanRecognition();
+    present(filter);
+    filter.observe(null, 450);
+    filter.observe(null, 1600);
+    for (let time = 1750; time <= 4000; time += 150) expect(filter.observe(a, time)).toBeNull();
   });
   it('une longue pause sans images, une erreur de format ou un changement de mode ne réarment pas', () => {
     const filter = new ScanRecognition();

@@ -3,12 +3,82 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      categories: {
+        Row: {
+          icon: string;
+          id: string;
+          key: string | null;
+          name: string | null;
+          reserve_id: string;
+          sort_order: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          icon: string;
+          id?: string;
+          key?: string | null;
+          name?: string | null;
+          reserve_id: string;
+          sort_order: number;
+          updated_at?: string;
+        };
+        Update: {
+          icon?: string;
+          id?: string;
+          key?: string | null;
+          name?: string | null;
+          reserve_id?: string;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'categories_reserve_id_fkey';
+            columns: ['reserve_id'];
+            isOneToOne: false;
+            referencedRelation: 'reserves';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      product_barcodes: {
+        Row: {
+          barcode: string;
+          created_at: string;
+          product_id: string;
+          reserve_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          barcode: string;
+          created_at?: string;
+          product_id: string;
+          reserve_id: string;
+        };
+        Update: {
+          barcode?: string;
+          created_at?: string;
+          product_id?: string;
+          reserve_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'product_barcodes_reserve_id_product_id_fkey';
+            columns: ['reserve_id', 'product_id'];
+            isOneToOne: false;
+            referencedRelation: 'products';
+            referencedColumns: ['reserve_id', 'id'];
+          },
+        ];
+      };
       product_stock: {
         Row: {
           minimum: number | null;
           product_id: string;
           quantity: number;
           reserve_id: string;
+          target: number | null;
           updated_at: string;
           version: number;
         };
@@ -18,6 +88,7 @@ export type Database = {
           product_id: string;
           quantity?: number;
           reserve_id: string;
+          target?: number | null;
           updated_at?: string;
           version?: number;
         };
@@ -26,6 +97,7 @@ export type Database = {
           product_id?: string;
           quantity?: number;
           reserve_id?: string;
+          target?: number | null;
           updated_at?: string;
           version?: number;
         };
@@ -43,9 +115,10 @@ export type Database = {
         Row: {
           barcode: string | null;
           brand: string | null;
-          category: string | null;
+          category_id: string | null;
           id: string;
-          name: string;
+          incomplete_since: string | null;
+          name: string | null;
           off_barcode: string | null;
           off_image_url: string | null;
           photo_path: string | null;
@@ -59,9 +132,10 @@ export type Database = {
         Insert: {
           barcode?: string | null;
           brand?: string | null;
-          category?: string | null;
+          category_id?: string | null;
           id?: string;
-          name: string;
+          incomplete_since?: string | null;
+          name?: string | null;
           off_barcode?: string | null;
           off_image_url?: string | null;
           photo_path?: string | null;
@@ -74,9 +148,10 @@ export type Database = {
         Update: {
           barcode?: string | null;
           brand?: string | null;
-          category?: string | null;
+          category_id?: string | null;
           id?: string;
-          name?: string;
+          incomplete_since?: string | null;
+          name?: string | null;
           off_barcode?: string | null;
           off_image_url?: string | null;
           photo_path?: string | null;
@@ -88,6 +163,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: 'products_category';
+            columns: ['reserve_id', 'category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['reserve_id', 'id'];
+          },
+          {
             foreignKeyName: 'products_reserve_id_fkey';
             columns: ['reserve_id'];
             isOneToOne: false;
@@ -98,6 +180,7 @@ export type Database = {
       };
       reserve_members: {
         Row: {
+          display_name: string | null;
           joined_at: string;
           reserve_id: string;
           role: string;
@@ -105,12 +188,14 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          display_name?: string | null;
           joined_at?: string;
           reserve_id: string;
           role: string;
           user_id: string;
         };
         Update: {
+          display_name?: string | null;
           joined_at?: string;
           reserve_id?: string;
           role?: string;
@@ -156,8 +241,10 @@ export type Database = {
       };
       shopping_items: {
         Row: {
+          category_id: string | null;
           checked: boolean;
           created_at: string;
+          created_by: string | null;
           id: string;
           name: string;
           product_id: string | null;
@@ -168,8 +255,10 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          category_id?: string | null;
           checked?: boolean;
           created_at?: string;
+          created_by?: string | null;
           id?: string;
           name: string;
           product_id?: string | null;
@@ -179,8 +268,10 @@ export type Database = {
           version?: number;
         };
         Update: {
+          category_id?: string | null;
           checked?: boolean;
           created_at?: string;
+          created_by?: string | null;
           id?: string;
           name?: string;
           product_id?: string | null;
@@ -190,6 +281,13 @@ export type Database = {
           version?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: 'shopping_items_category';
+            columns: ['reserve_id', 'category_id'];
+            isOneToOne: false;
+            referencedRelation: 'categories';
+            referencedColumns: ['reserve_id', 'id'];
+          },
           {
             foreignKeyName: 'shopping_items_reserve_id_fkey';
             columns: ['reserve_id'];
@@ -206,54 +304,61 @@ export type Database = {
           },
         ];
       };
+      shopping_marks: {
+        Row: {
+          checked: boolean;
+          dismissed: boolean;
+          product_id: string;
+          quantity_offset: number;
+          reserve_id: string;
+          updated_at: string;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          checked?: boolean;
+          dismissed?: boolean;
+          product_id: string;
+          quantity_offset?: number;
+          reserve_id: string;
+          updated_at?: string;
+          version?: number;
+        };
+        Update: {
+          checked?: boolean;
+          dismissed?: boolean;
+          product_id?: string;
+          quantity_offset?: number;
+          reserve_id?: string;
+          updated_at?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'shopping_marks_reserve_id_product_id_fkey';
+            columns: ['reserve_id', 'product_id'];
+            isOneToOne: false;
+            referencedRelation: 'products';
+            referencedColumns: ['reserve_id', 'id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      accept_invitation: {
-        Args: { p_invitation_id: string; p_request_id: string; p_token: string };
-        Returns: Json;
-      };
       claim_product_lookup: { Args: { p_cooldown_seconds?: number }; Returns: boolean };
       claim_product_lookup_slot: { Args: { p_cooldown_seconds?: number }; Returns: Json };
-      claim_product_photo: { Args: { p_reserve_id: string }; Returns: undefined };
-      commit_product_photo: {
-        Args: {
-          p_actor: string;
-          p_data: string;
-          p_expected_path: string;
-          p_expected_version: number;
-          p_hash: string;
-          p_height: number;
-          p_product_id: string;
-          p_request_id: string;
-          p_reserve_id: string;
-          p_width: number;
-        };
-        Returns: Json;
-      };
       create_reserve: { Args: { p_name: string; p_request_id: string }; Returns: Json };
+      get_reserve_revision: { Args: { p_reserve_id: string }; Returns: number };
       get_reserve_snapshot: { Args: { p_reserve_id: string }; Returns: Json };
-      invite_member: {
-        Args: { p_email: string; p_request_id: string; p_reserve_id: string };
-        Returns: Json;
-      };
       mutate_reserve: {
         Args: { p_action: string; p_payload: Json; p_request_id: string; p_reserve_id: string };
         Returns: Json;
       };
       read_product_photo: {
         Args: { p_path: string; p_product_id: string; p_reserve_id: string };
-        Returns: Json;
-      };
-      restore_reserve: {
-        Args: {
-          p_backup: Json;
-          p_expected_revision: number;
-          p_request_id: string;
-          p_reserve_id: string;
-        };
         Returns: Json;
       };
     };

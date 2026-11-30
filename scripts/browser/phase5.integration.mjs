@@ -7,8 +7,9 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import pg from 'pg';
+import { launch } from './engine.mjs';
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+
 const cli = JSON.parse(readFileSync('node_modules/supabase/package.json', 'utf8'));
 const status = JSON.parse(
   execFileSync(
@@ -137,12 +138,10 @@ try {
     })
   ).product_id;
   await mutate(owner, 'add_shopping', { product_id: product, quantity: 3 });
-  browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  browser = await launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const external = [],
     errors = [];
-  let dropRestore = false,
-    restoreCalls = 0;
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (![origin, api.origin].includes(url.origin)) {
@@ -150,33 +149,40 @@ try {
       await route.abort();
       return;
     }
-    if (url.pathname === '/rest/v1/rpc/restore_reserve') {
-      restoreCalls++;
-      if (dropRestore) {
-        dropRestore = false;
-        await route.fetch();
-        await route.abort();
-        return;
-      }
-    }
     await route.continue();
   });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.message));
+  /** The app opens on the scanner: the stock (and the settings button) is one tab away. */
+  async function stock(target = page) {
+    await target
+      .getByRole('navigation', { name: /^(Navigation principale|Main navigation)$/ })
+      .getByRole('button', { name: /^Stock/ })
+      .click();
+    await target
+      .getByRole('heading', { name: 'Stock', exact: true })
+      .waitFor()
+      .catch(async (error) => {
+        // The screen at the failure, for the report (test-results is ignored by Git).
+        await target.screenshot({ path: 'test-results/phase5/failure.png' }).catch(() => {});
+        console.log((await target.locator('body').innerText()).slice(0, 600));
+        throw error;
+      });
+  }
   async function login(user) {
     await page.getByLabel('Email', { exact: true }).fill(user.email);
     await page.getByLabel('Mot de passe', { exact: true }).fill(user.password);
     await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-    await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
+    await stock();
   }
   async function settings() {
     await page.getByRole('button', { name: 'Réglages', exact: true }).click();
-    await page.getByText('Compte et réserve', { exact: true }).click();
+    await page.getByRole('heading', { name: 'Compte et réserve', exact: true }).waitFor();
   }
   async function closeSettings() {
-    await page.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: /^(Retour|Back)$/ }).click();
+    await page.getByRole('heading', { name: 'Stock', exact: true }).waitFor();
   }
   async function snapshot() {
     return request(
@@ -192,12 +198,10 @@ try {
   const pantryBeforeLanguage = await snapshot();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByLabel('Langue', { exact: true }).selectOption('en');
-  await page.getByText('Account and pantry', { exact: true }).click();
   await page.getByRole('heading', { name: 'Pantry backup' }).waitFor();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('heading', { name: 'Your stock' }).waitFor();
+  await closeSettings();
   await page.reload();
-  await page.getByRole('heading', { name: 'Your stock' }).waitFor();
+  await stock();
   assert.equal(
     await page.evaluate(() => localStorage.getItem('app-reserve.auth.v1')),
     authBeforeLanguage,
@@ -228,194 +232,22 @@ try {
   ]);
   assert.equal(original.products[0].quantity, 0);
   assert.equal(original.products[0].barcode, '00123456');
-  const input = page.getByLabel('Préparer une restauration JSON');
-  await input.setInputFiles({
-    name: 'corrompu.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from('{'),
-  });
-  await page
-    .getByRole('alert')
-    .filter({ hasText: /JSON|Sauvegarde/ })
-    .waitFor();
-  assert.equal(restoreCalls, 0);
-  const backup = structuredClone(original);
-  backup.products[0].quantity = 4;
-  backup.shopping[0].quantity = 2;
-  async function choose(b = backup) {
-    await input.setInputFiles({
-      name: 'restauration.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(b)),
-    });
-    await page.getByRole('heading', { name: 'Aperçu de remplacement' }).waitFor();
-  }
-  const before = await snapshot();
-  await choose();
-  assert.deepEqual(await snapshot(), before);
-  // The parsed backup, checkbox state and file selection survive a live language change.
-  await page.getByLabel('Langue', { exact: true }).selectOption('en');
-  await page.getByRole('heading', { name: 'Replacement preview' }).waitFor();
-  await page.getByRole('button', { name: 'Replace and restore pantry' }).waitFor();
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      true,
-    );
-    assert.equal(
-      await page.locator('dialog[open]').evaluate((d) => d.scrollWidth <= d.clientWidth + 1),
-      true,
-    );
-  }
-  await page.getByLabel('Language', { exact: true }).selectOption('fr');
-  await mkdir('.tmp/phase5', { recursive: true });
-  for (const width of [320, 390, 1024]) {
-    await page.setViewportSize({ width, height: 844 });
-    assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      true,
-      'No overflow in restoration preview',
-    );
-    assert.equal(
-      await page
-        .locator('dialog[open]')
-        .evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth + 1),
-      true,
-      'No horizontal overflow inside the dialog',
-    );
-    if (width === 320) {
-      await page.locator('.restore-preview').scrollIntoViewIfNeeded();
-      await page.screenshot({ path: '.tmp/phase5/apercu-320.png', fullPage: true });
-    }
-  }
-  await page.setViewportSize({ width: 390, height: 844 });
-  const restoreButton = page.getByRole('button', { name: 'Remplacer et restaurer la réserve' });
-  assert.equal(await restoreButton.isDisabled(), true);
-  const recovery = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Télécharger la sauvegarde avant remplacement' }).click();
-  await recovery;
-  assert.equal(await restoreButton.isDisabled(), true);
-  await page.getByRole('checkbox', { name: /J’ai conservé/ }).check();
-  dropRestore = true;
-  await restoreButton.click();
-  await page
-    .getByText(
-      'Résultat à vérifier : utilisez Reprendre la demande, sans lancer un nouvel import.',
-      { exact: true },
-    )
-    .waitFor();
-  const pendingBeforeLanguage = await page.evaluate(() =>
-    Object.fromEntries(
-      Object.entries(sessionStorage).filter(([k]) => k.startsWith('app-reserve.pending')),
-    ),
-  );
-  assert.ok(
-    Object.keys(pendingBeforeLanguage).length > 0,
-    'A real uncertain intention is retained',
-  );
-  await page.getByLabel('Langue', { exact: true }).selectOption('en');
-  await page
-    .getByText('Result to check: use Resume request without starting another import.', {
-      exact: true,
-    })
-    .waitFor();
-  assert.deepEqual(
-    await page.evaluate(() =>
-      Object.fromEntries(
-        Object.entries(sessionStorage).filter(([k]) => k.startsWith('app-reserve.pending')),
-      ),
-    ),
-    pendingBeforeLanguage,
-  );
-  await page.getByLabel('Language', { exact: true }).selectOption('fr');
-  const afterLost = await snapshot();
-  assert.equal(afterLost.products[0].quantity, 4);
-  assert.equal(afterLost.shopping[0].quantity, 2);
-  const normalizeBackup = (b) => ({
-    products: b.products.map(({ id, ...p }) => p),
-    shopping: b.shopping.map(({ id, product_id, ...s }) => ({
-      ...s,
-      product: product_id ? b.products.find((p) => p.id === product_id)?.name : null,
-    })),
-  });
-  const restoredBackup = {
-    ...backup,
-    products: afterLost.products.map(
-      ({
-        id,
-        name,
-        barcode,
-        brand,
-        size,
-        unit,
-        category,
-        quantity,
-        minimum,
-        off_barcode,
-        off_image_url,
-        updated_at,
-      }) => ({
-        id,
-        name,
-        barcode,
-        brand,
-        size,
-        unit,
-        category,
-        quantity,
-        minimum,
-        off_barcode,
-        off_image_url,
-        updatedAt: new Date(updated_at).toISOString(),
-      }),
-    ),
-    shopping: afterLost.shopping,
-  };
-  assert.deepEqual(
-    normalizeBackup({
-      ...restoredBackup,
-      shopping: restoredBackup.shopping.map(({ id, product_id, name, quantity, checked }) => ({
-        id,
-        product_id,
-        name,
-        quantity,
-        checked,
-      })),
-    }),
-    normalizeBackup(backup),
-    'All exported domain fields and links restored exactly',
-  );
-  await closeSettings();
-  await page.getByRole('button', { name: 'Reprendre la demande', exact: true }).click();
-  await page.getByText('Restauration terminée.', { exact: true }).waitFor();
-  assert.deepEqual(await snapshot(), afterLost);
-  assert.equal(restoreCalls, 2);
-  await settings();
-  await choose();
-  await mutate(owner, 'stock', { product_id: afterLost.products[0].id, delta: 1 });
-  await page
-    .getByText('La réserve a changé. Fermez cet aperçu puis sélectionnez à nouveau le fichier.', {
-      exact: true,
-    })
-    .waitFor();
-  assert.equal(await restoreButton.isDisabled(), true);
-  await page.getByRole('button', { name: 'Fermer l’aperçu' }).click();
+  await page.getByText('Export terminé.', { exact: true }).waitFor();
   await closeSettings();
   // Cached shell + private read after complete navigation with no network.
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
-  await page.getByText(/Hors ligne · consultation uniquement/).waitFor();
+  await stock();
+  await page.locator('.pill[data-kind=offline]:visible').waitFor();
   assert.equal(
-    await page.getByRole('button', { name: 'Ajouter un produit', exact: true }).isDisabled(),
+    await page.getByRole('button', { name: 'Ajouter un Riz fictif', exact: true }).isDisabled(),
     true,
   );
   await page
-    .getByRole('navigation', { name: 'Navigation mobile' })
-    .getByRole('button', { name: /À acheter/ })
+    .getByRole('navigation', { name: 'Navigation principale' })
+    .getByRole('button', { name: /^Courses/ })
     .click();
-  await page.getByRole('heading', { name: /acheter/ }).waitFor();
+  await page.getByRole('heading', { name: 'Courses', exact: true }).waitFor();
   assert.equal(
     await page.getByRole('checkbox', { name: 'Cocher Riz fictif', exact: true }).isDisabled(),
     true,
@@ -428,26 +260,26 @@ try {
     localStorage.setItem(key, JSON.stringify(session));
   });
   await page.reload();
-  await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
+  await stock();
   // Let Auth finish its actual network retries: an unavailable refresh is not logout.
   await page.waitForTimeout(32_000);
+  // Auth may remount the app (back on the scanner): the private copy stays consultable.
+  await page.locator('.pill[data-kind=offline]:visible').waitFor();
+  await stock();
   assert.equal(
-    await page.getByRole('heading', { name: 'Votre stock' }).isVisible(),
+    await page.getByRole('heading', { name: 'Stock', exact: true }).isVisible(),
     true,
     'Expired offline session remains consultable after Auth retries',
   );
   await context.setOffline(false);
   // The locked SDK keeps a failed refresh in a 60s cooldown. Keep the copy
   // visible throughout, then require a real successful authenticated refresh.
-  await page.getByText('Synchronisé', { exact: true }).waitFor({ timeout: 75_000 });
-  await settings();
-  await choose();
-  await page.getByRole('button', { name: 'Fermer l’aperçu' }).click();
-  await closeSettings();
+  // Back online and writable: the status pill disappears (nothing shown when all is well).
+  await page.waitForFunction(() => !document.querySelector('.pill'), null, { timeout: 75_000 });
   // A second open page must drop private memory when logout is broadcast.
   const second = await context.newPage();
   await second.goto(origin);
-  await second.getByRole('heading', { name: 'Votre stock' }).waitFor();
+  await stock(second);
   await settings();
   await page.getByLabel('Langue', { exact: true }).selectOption('en');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
@@ -468,12 +300,13 @@ try {
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Language', { exact: true }).selectOption('fr');
-  await closeSettings();
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await login(other);
   assert.equal(await page.getByText('Riz fictif', { exact: true }).count(), 0);
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole('heading', { name: 'Votre stock' }).waitFor();
+  await stock();
   assert.equal(await page.getByText('Riz fictif', { exact: true }).count(), 0);
   await settings();
   const offlineLogoutReload = page.waitForEvent('framenavigated', {
@@ -503,10 +336,10 @@ try {
   );
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
-  await mkdir('.tmp/phase5', { recursive: true });
-  await page.screenshot({ path: '.tmp/phase5/logged-out.png', fullPage: true });
+  await mkdir('test-results/phase5', { recursive: true });
+  await page.screenshot({ path: 'test-results/phase5/logged-out.png', fullPage: true });
   console.log(
-    'Phase 5 navigateur : export, validation, aperçu/confirmation, perte de réponse/reprise idempotente, conflit, PWA hors ligne/expiration, reconnexion, deux comptes et déconnexion multi-onglets réussis ; aucune requête externe.',
+    'Phase 5 navigateur : export JSON, changement de langue, PWA hors ligne/expiration, reconnexion, deux comptes et déconnexion multi-onglets réussis ; aucune requête externe.',
   );
 } finally {
   await browser?.close();

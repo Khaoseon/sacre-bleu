@@ -7,11 +7,25 @@ import pg from 'pg';
 import type { Database } from '../../src/backend/database.generated';
 import { SupabaseBackend } from '../../src/backend/adapter';
 import { ReserveAuth } from '../../src/backend/auth';
-import { parseLink, invitationLink } from '../../src/backend/links';
+import { parseLink } from '../../src/backend/links';
 import { SharedPantryStore } from '../../src/backend/store';
 import type { ReserveBackend } from '../../src/backend/contracts';
-import { publishedClient } from './legacy-client.mjs';
-import { initializeReserve } from './instance-init.mjs';
+
+/** Creates the first reserve for a confirmed account, idempotently by request ID. */
+async function initializeReserve(client: ReturnType<typeof isolatedClient>, requestId: string) {
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user?.email_confirmed_at || data.user.is_anonymous)
+    throw new Error('Confirmed account required');
+  const existing = await client.from('reserves').select('id');
+  if (existing.error) throw new Error('Cannot check existing membership');
+  if (existing.data.length) return 'Existing reserve found; nothing created.';
+  const result = await client.rpc('create_reserve', {
+    p_request_id: requestId,
+    p_name: 'Ma réserve',
+  });
+  if (result.error) throw new Error('Creation outcome unknown or rejected.');
+  return 'Private reserve initialized.';
+}
 
 const manifest = JSON.parse(readFileSync('node_modules/supabase/package.json', 'utf8'));
 const status = JSON.parse(
@@ -137,31 +151,39 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
       refused = true;
     }
     expect(refused).toBe(true);
-    const invite = await owner.backend.inviteMember(crypto.randomUUID(), reserveId, member.email);
-    if (!invite.token) throw new Error('Missing initial invitation secret.');
-    const parsed = parseLink(
-      new URL(
-        invitationLink('http://localhost:5173', {
-          reserveId,
-          id: invite.invitation_id,
-          token: invite.token,
-        }),
-      ).hash,
-    ).invitation!;
-    const acceptId = crypto.randomUUID();
-    await member.backend.acceptInvitation(acceptId, parsed.id, parsed.token);
-    await member.backend.acceptInvitation(acceptId, parsed.id, parsed.token);
+    // The project owner adds the second member in SQL; no client RPC can do it.
+    await admin.query('select private.add_member($1,$2)', [reserveId, member.email]);
     expect((await member.backend.getSnapshot(reserveId))?.members.length).toBe(2);
-    refused = false;
-    try {
-      await member.backend.inviteMember(crypto.randomUUID(), reserveId, 'third@example.test');
-    } catch {
-      refused = true;
-    }
-    expect(refused).toBe(true);
-    console.log(
-      'PASS empty reserve, private reads, invitation, idempotent accept and owner permissions.',
-    );
+    await expect(
+      admin.query('select private.add_member($1,$2)', [reserveId, owner.email]),
+    ).rejects.toMatchObject({ code: '23514' });
+    console.log('PASS empty reserve, private reads, SQL-only membership and owner permissions.');
+    // Phase 4: a nameless product to complete, extra codes and member names are readable
+    // through the real adapter (a nameless product used to make the snapshot unreadable).
+    const nameless = crypto.randomUUID();
+    await owner.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'create_incomplete',
+      payload: { id: nameless, barcode: '3270190008217' },
+    });
+    await owner.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'add_barcode',
+      payload: { product_id: nameless, barcode: '3270190008224' },
+    });
+    await member.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'set_member_name',
+      payload: { name: 'Sam' },
+    });
+    const read = await member.backend.getSnapshot(reserveId);
+    expect(read?.products[0]).toMatchObject({
+      id: nameless,
+      name: null,
+      barcodes: ['3270190008224'],
+    });
+    expect(read?.members.find((m) => m.user_id === member.id)?.display_name).toBe('Sam');
+    await owner.backend.execute(crypto.randomUUID(), reserveId, {
+      action: 'delete_product',
+      payload: { product_id: nameless },
+    });
     const a = new SharedPantryStore(owner.backend, owner.id, reserveId, journal(), () => true);
     const b = new SharedPantryStore(member.backend, member.id, reserveId, journal(), () => true);
     stores.push(a, b);
@@ -181,16 +203,14 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
       },
     };
     expect(await a.saveProduct(product, false)).toBe(true);
-    // Private photos now require the dedicated processor: legacy metadata must
-    // reject forged references. Actual photo preservation is covered by the
-    // separate authenticated Edge/API photo integration test.
+    // Photo references are written only by the photo action.
     const photoPath = `${reserveId}/${product.id}/reserved.webp`;
     await expect(
       owner.backend.execute(crypto.randomUUID(), reserveId, {
         action: 'update_product',
         payload: { product_id: product.id, photo_path: photoPath },
       }),
-    ).rejects.toMatchObject({ code: '42501' });
+    ).rejects.toMatchObject({ code: '22023', reason: 'invalid_payload' });
     await a.refresh();
     expect(await a.saveProduct({ ...product, brand: 'Marque test', quantity: 9999 }, true)).toBe(
       true,
@@ -201,28 +221,35 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(0);
     await b.refresh();
     expect(b.getSnapshot().snapshot?.products[0].quantity).toBe(0);
+    // In alert (0 < 3) without a manual line: adding by hand corrects the automatic line.
     expect(await a.addShopping(product.name, 5, product.id)).toBe(true);
+    expect(a.getSnapshot().snapshot?.shopping).toHaveLength(0);
+    expect(a.getSnapshot().snapshot?.marks[0]).toMatchObject({
+      product_id: product.id,
+      quantity_offset: 5,
+    });
     expect(await a.scanProduct(product.id, 1)).toBe(true);
+    expect(a.getSnapshot().snapshot?.marks).toHaveLength(1);
     for (let i = 0; i < 4; i++) expect(await a.adjustScan(1)).toBe(true);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(5);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(0);
-    expect(a.getSnapshot().snapshot?.shopping[0].checked).toBe(true);
+    expect(a.getSnapshot().snapshot?.marks, 'Back above the threshold: marks erased').toHaveLength(
+      0,
+    );
     await a.adjustScan(-1);
     await a.adjustScan(-1);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(3);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(2);
     expect(await a.undoScan()).toBe(true);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(0);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(5);
-    console.log('PASS scanner +1 → 5 → 3 → undo, atomic stock and shopping compensation.');
+    expect(a.getSnapshot().snapshot?.shopping).toHaveLength(0);
+    console.log('PASS scanner +1 → 5 → 3 → undo; the automatic line follows the stock.');
     await b.refresh();
-    expect(
-      (await Promise.all([a.changeStock(product, 1), b.changeStock(product, 1)])).every(Boolean),
-    ).toBe(true);
+    // Taps are accepted at once and grouped; flush sends them without waiting for the window.
+    expect([a.changeStock(product, 1), b.changeStock(product, 1)].every(Boolean)).toBe(true);
+    expect((await Promise.all([a.flush(), b.flush()])).every(Boolean)).toBe(true);
     await Promise.all([a.refresh(), b.refresh()]);
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(2);
     expect(b.getSnapshot().snapshot?.products[0].quantity).toBe(2);
-    expect(a.getSnapshot().snapshot?.shopping[0].quantity).toBe(5);
+    expect(a.getSnapshot().snapshot?.shopping).toHaveLength(0);
     expect(await a.scanProduct(product.id, -1)).toBe(true);
     expect(a.getSnapshot().scan?.limit).toBe(2);
     expect(await a.adjustScan(1)).toBe(true);
@@ -231,7 +258,8 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(2);
     await a.scanProduct(product.id, 1);
     await b.refresh();
-    await b.changeStock(product, 1);
+    expect(b.changeStock(product, 1)).toBe(true);
+    expect(await b.flush()).toBe(true);
     const staleScan = a.getSnapshot().scan!;
     const beforeConflict = await owner.backend.getSnapshot(reserveId);
     const conflictKey = crypto.randomUUID();
@@ -255,8 +283,8 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     ).toBe(0);
     expect(await a.adjustScan(1)).toBe(false);
     expect(a.getSnapshot().scan).toBeNull();
-    expect(a.getSnapshot().pending).toBeNull();
-    expect(a.getSnapshot().busy).toBe(false);
+    expect(a.getSnapshot().queue).toEqual([]);
+    expect(a.getSnapshot().writing).toBe(false);
     expect(a.writable).toBe(true);
     expect(a.getSnapshot().error).toContain('La réserve a changé');
     expect(a.getSnapshot().snapshot?.products[0].quantity).toBe(4);
@@ -278,9 +306,11 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     const c = new SharedPantryStore(uncertainBackend, owner.id, reserveId, journal(), () => true);
     stores.push(c);
     await c.refresh();
-    expect(await c.changeStock(product, 1)).toBe(false);
+    expect(c.changeStock(product, 1)).toBe(true);
+    expect(await c.flush()).toBe(false);
     expect(c.getSnapshot().notice).toBe('');
-    expect(c.getSnapshot().pending !== null).toBe(true);
+    expect(c.getSnapshot().uncertain).not.toBeNull();
+    expect(c.getSnapshot().stock[product.id]).toEqual({ delta: 1, uncertain: true });
     expect(c.getSnapshot().snapshot?.products[0].quantity).toBe(4);
     expect(await c.resume()).toBe(true);
     expect(c.getSnapshot().snapshot?.products[0].quantity).toBe(5);
@@ -328,7 +358,8 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
       expect(a.getSnapshot().snapshot?.products.find((p) => p.id === entry.id)?.quantity).toBe(1);
       expect(
         b.getSnapshot().snapshot?.shopping.find((p) => p.product_id === entry.id)?.quantity,
-      ).toBe(4);
+        'Scans never change manual shopping',
+      ).toBe(5);
     }
     // >20 deliberate known scans/minute without a provider or shared OFF claim.
     for (let index = 0; index < 24; index++)
@@ -374,47 +405,25 @@ test('two real confirmed accounts share a reserve through the frontend adapter a
     console.log(
       'PASS late polling and parallel scan, local identities retained and scanner remains writable.',
     );
-    // Exact old V1 store + adapter + error classifier against the new SQL/HTTP contract.
-    const legacy = await publishedClient();
-    const old = new legacy.Store(
-      new legacy.Backend(owner.client),
-      owner.id,
-      reserveId,
-      journal(),
-      () => true,
-    ) as SharedPantryStore;
-    stores.push(old);
-    await old.refresh();
-    for (const undo of [false, true]) {
-      expect(await old.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
-      await b.refresh();
-      expect(await b.scanProduct(concurrentProducts[1].id, 1)).toBe(true);
-      const start = Date.now();
-      expect(await (undo ? old.undoScan() : old.adjustScan(1))).toBe(false);
-      expect(Date.now() - start).toBeLessThan(5000);
-      expect(old.getSnapshot().scan).toBeNull();
-      expect(old.getSnapshot().pending).toBeNull();
-      expect(old.getSnapshot().busy).toBe(false);
-      expect(old.getSnapshot().error).toContain('La réserve a changé');
-      expect(old.writable).toBe(true);
-    }
-    expect(await old.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
+    // The published V1 client is not supported by the redesign schema: the hosted
+    // project switches to the new front and schema together (see DECISIONS.md).
     await a.refresh();
     expect(await a.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
     await b.refresh();
     expect(await b.scanProduct(concurrentProducts[1].id, 1)).toBe(true);
     expect(await a.undoScan()).toBe(false);
-    expect(a.getSnapshot().pending).toBeNull();
+    expect(a.getSnapshot().queue).toEqual([]);
     expect(a.writable).toBe(true);
     expect(await a.scanProduct(concurrentProducts[0].id, 1)).toBe(true);
     console.log(
-      'PASS HTTP 409/code 40001 is fast and atomic; published and current clients reject stale adjust/undo, clear pending and scan again.',
+      'PASS HTTP 409/code 40001 is fast and atomic; the client rejects stale undo, clears pending and scans again.',
     );
-    const linked = c.getSnapshot().snapshot!.shopping[0];
+    await c.refresh();
+    const linked = c.getSnapshot().snapshot!.shopping.find((i) => i.product_id)!;
     expect(await c.updateShopping(linked.id, { checked: true })).toBe(true);
     expect(await c.updateShopping(linked.id, { checked: false })).toBe(true);
     expect(await c.addShopping('Article libre', 2)).toBe(true);
-    expect(await c.deleteProduct(product.id)).toBe(true);
+    expect(await c.deleteProduct(linked.product_id!)).toBe(true);
     expect(
       c.getSnapshot().snapshot?.shopping.find((i) => i.id === linked.id)?.product_id,
     ).toBeNull();

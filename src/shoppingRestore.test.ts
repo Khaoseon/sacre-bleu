@@ -17,6 +17,8 @@ const state: State = {
   version: 1,
   revision: 5,
   sort: 'name',
+  categories: [],
+  marks: [],
   products: [{ id: 'product', name: 'Riz', quantity: 7, updatedAt: '' }],
   shopping: [{ id: 'other', name: 'Autre', quantity: 2, checked: false }],
 };
@@ -78,6 +80,8 @@ describe('shared re-add uses the existing atomic addition and idempotent intenti
         updated_at: '',
       },
       members: [],
+      categories: [],
+      marks: [],
       products: [],
       shopping: [],
     };
@@ -112,7 +116,8 @@ describe('shared re-add uses the existing atomic addition and idempotent intenti
       action: 'add_shopping',
       payload: { name: 'Riz', quantity: 1, product_id: 'product' },
     });
-    expect(f.getSnapshot).toHaveBeenCalledTimes(2);
+    // The receipt's revision is already known: no second read.
+    expect(f.getSnapshot).toHaveBeenCalledTimes(1);
   });
   it('keeps an uncertain addition blocked and resumes its exact UUID, without a second intention', async () => {
     const f = setup();
@@ -120,7 +125,8 @@ describe('shared re-add uses the existing atomic addition and idempotent intenti
     f.execute.mockRejectedValueOnce(new BackendError('Interruption', 'uncertain'));
     expect(await f.store.addShopping(item.name, 1, item.productId)).toBe(false);
     expect(f.store.getSnapshot().completed).toBe(0);
-    expect(f.store.writable).toBe(false);
+    expect(await f.store.addShopping(item.name, 1, item.productId)).toBe(false);
+    expect(f.execute).toHaveBeenCalledOnce();
     expect(await f.store.resume()).toBe(true);
     expect(f.execute.mock.calls[1]).toEqual(f.execute.mock.calls[0]);
     expect(f.store.getSnapshot().completed).toBe(1);

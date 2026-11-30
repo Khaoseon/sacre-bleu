@@ -11,7 +11,7 @@ it('permits only the configured independent Cloud origin', () => {
   expect(result).toContain("connect-src 'self' " + url + ';');
   expect(result).not.toMatch(/uznbnih|__SUPABASE_ORIGIN__|https:\/\/\*/);
 });
-it('has no backend in demo and permits only loopback for local builds', () => {
+it('has no backend when unconfigured and permits only loopback for local builds', () => {
   expect(instanceHeaders(template, 'production', {})).toContain("connect-src 'self' ;");
   expect(
     instanceHeaders(template, 'production', {

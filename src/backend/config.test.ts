@@ -15,7 +15,7 @@ it('keeps the reviewed Cloud confirmation template identical to the locally vali
   );
 });
 
-it('requires an explicit Cloud mode and keeps local development and demonstration available', () => {
+it('requires an explicit Cloud mode and keeps an unconfigured local build available', () => {
   expect(backendEnvironmentError('development', {})).toBeNull();
   expect(backendEnvironmentError('development', env('http://127.0.0.1:55321'))).toBeNull();
   expect(backendEnvironmentError('production', env('http://localhost:55321'))).toBeNull();
@@ -52,4 +52,21 @@ it('isolates persistent Auth sessions per Cloud project while retaining existing
     authStorageKey('https://tsrqponmlkjihgfedcba.supabase.co'),
   );
   expect(authStorageKey(remote)).toBe(authStorageKey(remote + '/'));
+});
+
+it('phone mode: the local stack behind phone:serve on a private address, never a hosted project', () => {
+  expect(backendEnvironmentError('phone', env('https://192.168.31.8:4443'))).toBeNull();
+  expect(backendEnvironmentError('phone', env('https://10.0.0.2:4443'))).toBeNull();
+  for (const url of [
+    remote,
+    'http://192.168.31.8:4443',
+    'https://192.168.31.8',
+    'https://8.8.8.8:4443',
+    'https://127.0.0.1:4443',
+    'https://192.168.31.8:4443/rest/v1',
+  ])
+    expect(backendEnvironmentError('phone', env(url))).toBeTruthy();
+  expect(
+    backendEnvironmentError('phone', env('https://192.168.31.8:4443', 'sb_secret_x')),
+  ).toBeTruthy();
 });

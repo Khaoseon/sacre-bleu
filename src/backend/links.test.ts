@@ -1,15 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import { consumeLink, invitationLink, parseLink } from './links';
+import { consumeLink, parseLink } from './links';
 import { isPublicKey } from './client';
-it('consumes invitation secrets only in memory and removes the URL fragment immediately', () => {
-  const invitation = {
-    reserveId: crypto.randomUUID(),
-    id: crypto.randomUUID(),
-    token: 'a'.repeat(64),
-  };
-  const link = new URL(invitationLink('http://localhost:5173', invitation));
+it('treats a retired invitation link as invalid and removes the URL fragment immediately', () => {
+  const link = new URL(
+    `http://localhost:5173/#invite=${crypto.randomUUID()}.${crypto.randomUUID()}.${'a'.repeat(64)}`,
+  );
   const history = { replaceState: vi.fn() };
-  expect(consumeLink(link, history)).toEqual({ invitation });
+  expect(consumeLink(link, history).error).toBeTruthy();
   expect(history.replaceState).toHaveBeenCalledWith(null, '', '/');
   expect(parseLink('#invite=broken').error).toBeTruthy();
 });

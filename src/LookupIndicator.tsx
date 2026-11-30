@@ -24,7 +24,7 @@ export function LookupIndicator({ provider }: { provider?: ProductProvider }) {
   }, [status.until]);
   const seconds = Math.max(0, Math.ceil((status.until - Date.now()) / 1000));
   const statusLabel = !provider
-    ? 'OFF · désactivé dans la démonstration'
+    ? 'OFF · recherche non configurée'
     : status.reason === 'auth'
       ? 'OFF · connexion à vérifier'
       : status.reason === 'network'

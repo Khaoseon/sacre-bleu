@@ -43,7 +43,7 @@ async function success(path, body, token) {
     throw new Error(`Local API ${path.split('?')[0]} returned HTTP ${result.response.status}`);
   return result.data;
 }
-test('local Auth sessions, RLS and invitations work through the real Data API', async () => {
+test('local Auth sessions, RLS, membership and coded refusals work through the real Data API', async () => {
   const admin = new pg.Client({
     host: '127.0.0.1',
     port,
@@ -117,23 +117,18 @@ test('local Auth sessions, RLS and invitations work through the real Data API', 
       [],
       'A real reserve has no automatic demonstration catalogue',
     );
-    const invitation = await success(
-      '/rest/v1/rpc/invite_member',
-      { p_request_id: randomUUID(), p_reserve_id: reserve.reserve_id, p_email: receiver.email },
-      owner.token,
+    assert.equal(
+      (
+        await request(
+          '/rest/v1/rpc/add_member',
+          { p_reserve: reserve.reserve_id, p_email: receiver.email },
+          owner.token,
+        )
+      ).response.status,
+      404,
+      'Membership administration is not exposed through the Data API',
     );
-    assert.equal(typeof invitation.token, 'string');
-    assert.equal(invitation.token.length, 64);
-    const accepted = await success(
-      '/rest/v1/rpc/accept_invitation',
-      {
-        p_request_id: randomUUID(),
-        p_invitation_id: invitation.invitation_id,
-        p_token: invitation.token,
-      },
-      receiver.token,
-    );
-    assert.equal(accepted.reserve_id, reserve.reserve_id);
+    await admin.query('select private.add_member($1,$2)', [reserve.reserve_id, receiver.email]);
     const snapshot = await success(
       '/rest/v1/rpc/get_reserve_snapshot',
       { p_reserve_id: reserve.reserve_id },
@@ -141,20 +136,6 @@ test('local Auth sessions, RLS and invitations work through the real Data API', 
     );
     assert.equal(snapshot.members.length, 2);
     assert.equal(snapshot.members.find((m) => m.user_id === receiver.id).role, 'member');
-    const escalation = await request(
-      '/rest/v1/rpc/invite_member',
-      {
-        p_request_id: randomUUID(),
-        p_reserve_id: reserve.reserve_id,
-        p_email: 'third@example.test',
-      },
-      receiver.token,
-    );
-    assert.equal(
-      escalation.response.status,
-      403,
-      'User-controlled role metadata does not grant administration',
-    );
     const direct = await fetch(
       new URL(`/rest/v1/reserve_members?reserve_id=eq.${reserve.reserve_id}`, api),
       {
@@ -168,42 +149,61 @@ test('local Auth sessions, RLS and invitations work through the real Data API', 
       },
     );
     assert.equal(direct.status, 403, 'Direct table write rejected by grants');
-    const restorePayload = {
-      p_request_id: randomUUID(),
+    const write = (action, payload, request_id = randomUUID()) => ({
+      p_request_id: request_id,
       p_reserve_id: reserve.reserve_id,
-      p_expected_revision: snapshot.reserve.revision,
-      p_backup: {
-        format: 'sacre-bleu',
-        version: 1,
-        exportedAt: '2026-10-30T10:00:00.000Z',
-        products: [],
-        shopping: [],
-      },
-    };
-    assert.equal(
-      (await request('/rest/v1/rpc/restore_reserve', restorePayload)).response.status,
-      401,
-      'Anonymous restore denied',
-    );
-    assert.equal(
-      (await request('/rest/v1/rpc/restore_reserve', restorePayload, receiver.token)).response
-        .status,
-      403,
-      'Member restore denied',
-    );
-    const restored = await success('/rest/v1/rpc/restore_reserve', restorePayload, owner.token);
-    assert.deepEqual(
-      await success('/rest/v1/rpc/restore_reserve', restorePayload, owner.token),
-      restored,
-      'HTTP replay idempotent',
-    );
-    const conflict = await request(
-      '/rest/v1/rpc/restore_reserve',
-      { ...restorePayload, p_request_id: randomUUID() },
+      p_action: action,
+      p_payload: payload,
+    });
+    const created = await success(
+      '/rest/v1/rpc/mutate_reserve',
+      write('create_product', { name: 'HTTP', initial_quantity: 1 }),
       owner.token,
     );
-    assert.equal(conflict.response.status, 409, 'Stale restore returns bounded HTTP conflict');
-    assert.equal(conflict.data.code, '40001', 'Installed legacy clients recognize conflict code');
+    assert.equal(created.changes.products.length, 1, 'Receipt carries the changed row');
+    const refused = await request(
+      '/rest/v1/rpc/mutate_reserve',
+      write('stock', { product_id: created.product_id, delta: -2 }),
+      receiver.token,
+    );
+    assert.equal(refused.response.status, 400);
+    assert.equal(refused.data.code, '23514');
+    assert.equal(refused.data.message, 'stock_insufficient', 'Refusals carry a stable code');
+    const move = write('scan', { product_id: created.product_id, delta: 1 });
+    const scanned = await success('/rest/v1/rpc/mutate_reserve', move, receiver.token);
+    assert.deepEqual(
+      await success('/rest/v1/rpc/mutate_reserve', move, receiver.token),
+      scanned,
+      'HTTP replay idempotent',
+    );
+    await success(
+      '/rest/v1/rpc/mutate_reserve',
+      write('stock', { product_id: created.product_id, delta: 1 }),
+      owner.token,
+    );
+    const conflict = await request(
+      '/rest/v1/rpc/mutate_reserve',
+      write('undo_scan', { scan_id: scanned.scan_id, expected_version: 1 }),
+      receiver.token,
+    );
+    assert.equal(conflict.response.status, 409, 'Stale compensation returns bounded HTTP conflict');
+    assert.equal(conflict.data.code, '40001');
+    assert.equal(conflict.data.message, 'scan_stale');
+    assert.equal(
+      await success(
+        '/rest/v1/rpc/get_reserve_revision',
+        { p_reserve_id: reserve.reserve_id },
+        receiver.token,
+      ),
+      (
+        await success(
+          '/rest/v1/rpc/get_reserve_snapshot',
+          { p_reserve_id: reserve.reserve_id },
+          receiver.token,
+        )
+      ).reserve.revision,
+      'Revision polling matches the snapshot',
+    );
   } finally {
     if (users.length) {
       await admin.query('delete from public.reserves where owner_id=any($1::uuid[])', [users]);

@@ -1,6 +1,7 @@
 import { plurals } from './plurals';
 import { useSyncExternalStore } from 'react';
 import { catalog } from './catalog';
+import { defaultCategoryLabels, type Category } from '../model';
 export type Language = 'fr' | 'en';
 export type MessageKey = keyof typeof catalog;
 export const LANGUAGE_KEY = 'app-reserve.language.v1';
@@ -102,6 +103,17 @@ export function message(value: DisplayMessage): string {
       { 0: message(value.slice(0, -suffix.length)) },
     );
   return t('Une erreur est survenue. Réessayez.');
+}
+/** A product's name, or « Sans nom » while a product to complete has none yet. */
+export function productName(product: { name: string }): string {
+  return product.name || t('Sans nom');
+}
+/** Display label of a category: the household's name, else the translated default label. */
+export function categoryLabel(category: Category | undefined): string {
+  if (!category) return label('Sans catégorie');
+  if (category.name) return category.name;
+  const source = category.key ? defaultCategoryLabels[category.key] : undefined;
+  return source ? label(source) : (category.key ?? '');
 }
 export function label(value: string): string {
   // Call only on controlled category/unit/theme/navigation labels.

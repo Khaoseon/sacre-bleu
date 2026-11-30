@@ -1,80 +1,70 @@
 import { useEffect, useState } from 'react';
 
-export const THEMES = [
-  ['light', 'Sauge clair'],
-  ['maison', 'Maison Sacré bleu'],
-  ['maison-night', 'Maison Nuit'],
+/**
+ * Two palettes of the "Chaleureux" mood (src/ui/tokens.css). Light or dark always follows
+ * the phone (prefers-color-scheme); only the palette is a device preference.
+ */
+export const PALETTES = [
+  ['terracotta', 'Terracotta', 'Crème, terracotta et sauge.'],
+  ['bleu', 'Bleu', 'Le bleu marine et l’orange du logo.'],
 ] as const;
-export type ThemePreference = (typeof THEMES)[number][0];
-export function isTheme(value: unknown): value is ThemePreference {
-  return THEMES.some(([theme]) => theme === value);
+export type Palette = (typeof PALETTES)[number][0];
+export const PALETTE_KEY = 'app-reserve.palette.v1';
+/** The three named themes of before phase 3b: no longer read. */
+export const LEGACY_THEME_KEY = 'app-reserve.theme.v1';
+/** Status bar colour (theme-color) of each palette, per scheme: the --bg token. */
+export const PALETTE_COLORS: Record<Palette, { light: string; dark: string }> = {
+  terracotta: { light: '#fbf6ee', dark: '#1f1813' },
+  bleu: { light: '#f7f4ee', dark: '#0f1928' },
+};
+export function isPalette(value: unknown): value is Palette {
+  return PALETTES.some(([palette]) => palette === value);
 }
-export const THEME_KEY = 'app-reserve.theme.v1';
-export const SYSTEM_THEME_QUERY = '(prefers-color-scheme: dark)';
-/** Legacy values are read only. All selections store explicit appearances. */
-export function migrateTheme(saved: unknown, systemDark: boolean): ThemePreference {
-  if (isTheme(saved)) return saved;
-  if (saved === 'dark' || saved === 'retro-petrol') return 'maison-night';
-  if (saved === 'auto') return systemDark ? 'maison-night' : 'light';
-  return 'light';
-}
-export function readThemePreference(): ThemePreference {
-  let saved: string | null = null;
+export function readPalette(storage: () => Pick<Storage, 'getItem'> = () => localStorage): Palette {
   try {
-    saved = localStorage.getItem(THEME_KEY);
+    const saved = storage().getItem(PALETTE_KEY);
+    return isPalette(saved) ? saved : 'terracotta';
   } catch {
-    const early = document.documentElement.dataset.theme;
-    return isTheme(early) ? early : 'light';
+    const early = document.documentElement.dataset.palette;
+    return isPalette(early) ? early : 'terracotta';
   }
-  if (isTheme(saved)) return saved;
-  const next = migrateTheme(saved, matchMedia(SYSTEM_THEME_QUERY).matches);
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {
-    const early = document.documentElement.dataset.theme;
-    // Automatic is frozen by the head script even if storage cannot be written.
-    if (saved === 'auto' && isTheme(early)) return early;
-  }
-  return next;
 }
-export function applyTheme(preference: ThemePreference) {
-  const root = document.documentElement;
-  root.dataset.theme = preference;
-  root.style.colorScheme = preference === 'maison-night' ? 'dark' : 'light';
-  const color = getComputedStyle(root).getPropertyValue('--canvas').trim();
-  if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+export function applyPalette(palette: Palette, doc: Document = document) {
+  const root = doc.documentElement;
+  if (palette === 'terracotta') delete root.dataset.palette;
+  else root.dataset.palette = palette;
+  for (const scheme of ['light', 'dark'] as const)
+    doc
+      .querySelector(`meta[name="theme-color"][media*="${scheme}"]`)
+      ?.setAttribute('content', PALETTE_COLORS[palette][scheme]);
 }
-export function saveThemePreference(preference: ThemePreference) {
-  localStorage.setItem(THEME_KEY, preference);
-  applyTheme(preference);
-}
+/** The appearance controller passed to settings screens. */
 export function useThemePreference() {
-  const [preference, setPreference] = useState(readThemePreference);
+  const [preference, setPreference] = useState(readPalette);
   const [error, setError] = useState('');
   useEffect(() => {
-    applyTheme(preference);
+    applyPalette(preference);
     const sync = (event: StorageEvent) => {
-      if (event.key !== THEME_KEY && event.key !== null) return;
-      const saved = readThemePreference();
-      applyTheme(saved);
+      if (event.key !== PALETTE_KEY && event.key !== null) return;
+      const saved = readPalette();
+      applyPalette(saved);
       setPreference(saved);
-      setError('');
     };
     window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-    };
+    return () => window.removeEventListener('storage', sync);
   }, [preference]);
-  function chooseTheme(next: ThemePreference) {
+  function chooseTheme(next: Palette) {
     try {
-      saveThemePreference(next);
-      setPreference(next);
+      localStorage.setItem(PALETTE_KEY, next);
       setError('');
     } catch {
       setError(
         'Impossible de mémoriser le thème dans ce navigateur. La préférence n’a pas été modifiée.',
       );
+      return;
     }
+    applyPalette(next);
+    setPreference(next);
   }
   return { preference, chooseTheme, error };
 }

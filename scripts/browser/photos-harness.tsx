@@ -5,7 +5,7 @@ import { PrivatePhotos } from '../../src/ui/PrivatePhotos';
 import type { Client } from '../../src/backend/client';
 import type { Product } from '../../src/model';
 import { chooseLanguage, useLanguage } from '../../src/i18n';
-import '../../src/style.css';
+import '../../src/ui/app.css';
 
 declare global {
   interface Window {
@@ -72,8 +72,8 @@ function Harness() {
           <ProductAttribution barcode={product.external!.barcode} image />
           {editor && (
             <ProductForm
-              shared
               editor={{ product }}
+              categories={[]}
               blocked={!online}
               close={() => setEditor(false)}
               onDelete={() => {}}
