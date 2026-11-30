@@ -46,6 +46,17 @@ test('real local Edge runtime authenticates verified members and validates input
     });
   try {
     const edge = '/functions/v1/product-lookup';
+    // `functions serve` may still be starting (it runs in the background in CI): wait for the
+    // runtime itself, never for OFF. The gateway answers 502/503/504 until it is up.
+    for (let attempt = 1; ; attempt++) {
+      const status = await send(edge, { barcode: '1234' }).then(
+        (response) => response.status,
+        () => 0,
+      );
+      if (![0, 502, 503, 504].includes(status)) break;
+      if (attempt === 60) assert.fail(`Edge runtime not ready (HTTP ${status})`);
+      await new Promise((done) => setTimeout(done, 1000));
+    }
     assert.equal((await send(edge, { barcode: '1234' })).status, 401);
     assert.equal((await send(edge, { barcode: '1234' }, 'invalid.jwt.token')).status, 401);
     const email = `${randomUUID()}@example.test`;
