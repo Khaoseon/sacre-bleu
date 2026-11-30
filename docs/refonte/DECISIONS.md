@@ -2,7 +2,7 @@
 
 Décisions prises par le propriétaire, à respecter dans chaque phase. Une décision ne change qu'avec son accord explicite ; consigner alors la nouvelle version ici, datée. Les identifiants (P1, HS-4…) renvoient à [AUDIT.md](AUDIT.md).
 
-Dernière mise à jour : 29 novembre 2026 (phase 4 : la recette iPhone n'est plus un préalable à la bascule).
+Dernière mise à jour : 30 novembre 2026 (bascule en production faite).
 
 ## Usage et comptes
 
@@ -59,6 +59,9 @@ Dernière mise à jour : 29 novembre 2026 (phase 4 : la recette iPhone n'est plu
 - La production reste sur l'ancien front et ses 8 migrations **jusqu'au jour J**. D'ici là, les nouvelles migrations peuvent être incompatibles avec l'ancien front ; les tests se font en local et sur le projet de recette.
 - **Jour J : après la phase 4 et sa recette sur le Samsung** (29 novembre 2026, remplace « sur les deux téléphones »). La phase 5 suivra la même procédure, documentée dans [BACKEND.md](../BACKEND.md) : sauvegarde, répétition sur copie fraîche, `db push`, déploiement, relevé des totaux.
 - Aucune écriture sur un projet hébergé (production ou recette) sans demande explicite du propriétaire dans le chat.
+- **Bascule faite le 30 novembre 2026** ([JOUR-J.md](JOUR-J.md), journal détaillé). Sauvegarde `app-reserve-2026-11-30T00-02-22Z-1e97a3f1.json.gz.gpg` (gel à 01 h 00), répétition sur copie fraîche, `db push` des 9 migrations de la refonte (17/17), fonction `product-lookup` redéployée, front déployé par la fusion #20 (`2662268`, version affichée `26622683c144`). Totaux de la production identiques à la répétition ; seuls écarts avec la sauvegarde : catégories (Autres → sans catégorie), table des invitations supprimée.
+- Les 28 produits anciennement « Autres » sont « Sans catégorie » : le script de répartition (`.tmp/phase1-recategorize.sql`) ne faisait pas partie de la liste du jour J ; le classement se fait dans l'app, ou par ce script sur nouvelle demande explicite.
+- **Cloudflare Pages ne construit pas d'aperçu** des branches : seule `main` est déployée. Une fusion vers `main` qui ne change pas l'app porte `[CF-Pages-Skip]` dans le message du commit de fusion (sinon la production est reconstruite et les téléphones voient une mise à jour). JOUR-J et BACKEND.md supposaient un aperçu : pour la phase 5, prévoir le contrôle directement sur la production, sans écriture, ou activer les aperçus.
 
 ## Recette sur téléphone
 
@@ -95,7 +98,7 @@ Nouvel ordre au 26 novembre 2026 (remplace l'ordre du 25 novembre) :
 - **2** Écritures fluides (P5 et journal persistant) — **faite**.
 - **3a** Revue produit et maquettes ([PRODUIT.md](PRODUIT.md), [maquettes/](maquettes/)) — **faite**, sans toucher au code de l'app.
 - **3b** Système visuel, cadre de l'app et scanner (session continue, toast ×N, boîte « À compléter ») — **faite** (26 novembre 2026), recette sur téléphone à faire ([RECETTE.md](RECETTE.md)).
-- **4** Liste de courses, « Ranger les courses » et page stock, puis **bascule en production** (jour J, voir « Mise en production ») — **faite** (29 novembre 2026, [PHASE4.md](PHASE4.md)), recette Samsung faite sans KO ; reste le jour J ([JOUR-J.md](JOUR-J.md)). Recette iPhone après la bascule.
+- **4** Liste de courses, « Ranger les courses » et page stock, puis **bascule en production** (jour J, voir « Mise en production ») — **faite** (29 novembre 2026, [PHASE4.md](PHASE4.md)), recette Samsung faite sans KO ; jour J fait le 30 novembre 2026 ([JOUR-J.md](JOUR-J.md)). Recette iPhone après la bascule.
 - **5** Réglages, réinitialisation du mot de passe, historique, Realtime, accessibilité, performance.
 
 Les écritures passent avant le scanner : la session continue suppose que les appuis rapides ne sont plus perdus (ST-1). Le système visuel est posé en 3b avec le cadre et le scanner, puis appliqué aux autres écrans en phase 4. Chaque phase a son propre chat ; ce qu'elle sait de la refonte vient d'`AGENTS.md`, de `CLAUDE.md` et de `docs/refonte/`.

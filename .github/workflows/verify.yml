@@ -17,9 +17,6 @@ jobs:
     name: Application et navigateurs
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    env:
-      VITE_SUPABASE_URL: https://aaaaaaaaaaaaaaaaaaaa.supabase.co
-      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,7 +29,12 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run format:check
+      # Public placeholders for the cloud build only: in any other mode vite.config.ts
+      # refuses a hosted URL (local stack or in-memory reserve only).
       - run: npm run build:cloud
+        env:
+          VITE_SUPABASE_URL: https://aaaaaaaaaaaaaaaaaaaa.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture
       - run: npx playwright install --with-deps chrome webkit
       - run: npm run test:e2e -- --harness
 
